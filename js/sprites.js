@@ -186,22 +186,36 @@
      * @param {Object} colors
      */
     drawSextantMechanism(ctx, sextant, elapsedTime, colors) {
-      const { x, y, label = 'Sextant', pulsePhase = elapsedTime * 2, armOffset = 0 } = sextant;
+      const {
+        x,
+        y,
+        label = 'Sextant',
+        pulsePhase = elapsedTime * 2,
+        armOffset = 0,
+        isOpticallyLocked = false,
+        incomingRayAngle = null
+      } = sextant;
       const pulse = 1 + Math.sin(pulsePhase) * 0.1;
-      const armSweep = Math.sin(elapsedTime * 0.9) * 0.12 + armOffset;
+      const armSweep =
+        isOpticallyLocked && typeof incomingRayAngle === 'number'
+          ? incomingRayAngle * 0.25 + armOffset
+          : Math.sin(elapsedTime * 0.9) * 0.12 + armOffset;
+      const accent = isOpticallyLocked ? '#7de8b2' : colors.BEACON_GOLD;
 
       ctx.save();
       ctx.translate(x, y);
 
-      // Subtle golden calibration ring
-      ctx.strokeStyle = 'rgba(230, 194, 110, 0.35)';
-      ctx.lineWidth = 1.5;
+      // Calibration aura ring
+      ctx.strokeStyle = isOpticallyLocked
+        ? 'rgba(125, 232, 178, 0.65)'
+        : 'rgba(230, 194, 110, 0.35)';
+      ctx.lineWidth = isOpticallyLocked ? 2.4 : 1.5;
       ctx.beginPath();
       ctx.arc(0, 0, 26 * pulse, 0, Math.PI * 2);
       ctx.stroke();
 
       // Brass graduated arc (60-degree sector)
-      ctx.strokeStyle = colors.BEACON_GOLD;
+      ctx.strokeStyle = accent;
       ctx.lineWidth = 3.5;
       ctx.beginPath();
       ctx.arc(0, -6, 20, Math.PI * 0.2, Math.PI * 0.8);
@@ -220,7 +234,7 @@
       ctx.save();
       ctx.translate(0, -6);
       ctx.rotate(armSweep);
-      ctx.strokeStyle = '#ffe59c';
+      ctx.strokeStyle = isOpticallyLocked ? '#b7f7d8' : '#ffe59c';
       ctx.lineWidth = 2.4;
       ctx.beginPath();
       ctx.moveTo(0, 0);
@@ -228,20 +242,25 @@
       ctx.stroke();
 
       // Brass telescope barrel
-      ctx.fillStyle = colors.HULL_STROKE;
+      ctx.fillStyle = accent;
       ctx.fillRect(-10, -3, 20, 4);
       ctx.restore();
 
       // Apex mirror hub
-      ctx.fillStyle = '#ffe59c';
+      ctx.fillStyle = isOpticallyLocked ? '#b7f7d8' : '#ffe59c';
       ctx.beginPath();
       ctx.arc(0, -6, 3.5, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = colors.BEACON_GOLD;
+      ctx.fillStyle = accent;
       ctx.font = '600 11px "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(label, 0, -34);
+
+      if (isOpticallyLocked) {
+        ctx.font = '700 10px "Segoe UI", sans-serif';
+        ctx.fillText('LOCKED', 0, 34);
+      }
 
       ctx.restore();
     },
@@ -298,6 +317,15 @@
       ctx.beginPath();
       ctx.moveTo(-13, -1.5);
       ctx.lineTo(11, -1.5);
+      ctx.stroke();
+
+      // Surface normal sight-guide tick
+      ctx.strokeStyle = 'rgba(158, 224, 245, 0.45)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(0, -14);
+      ctx.lineTo(0, 14);
       ctx.stroke();
 
       ctx.restore();
@@ -511,10 +539,11 @@
      * Draws the brass sighting emitter and live optical reflection segments.
      * @param {CanvasRenderingContext2D} ctx
      * @param {{ x: number, y: number }} emitterPos
-     * @param {{ aligned: boolean, segments: Array<Object> }} trace
+     * @param {{ aligned: boolean, blockedByObstacle?: boolean, missPoint?: Object, segments: Array<Object> }} trace
      * @param {Object} colors
+     * @param {number} [elapsedTime]
      */
-    drawSextantBeam(ctx, emitterPos, trace, colors) {
+    drawSextantBeam(ctx, emitterPos, trace, colors, elapsedTime = 0) {
       if (!emitterPos || !trace) return;
       ctx.save();
 
@@ -530,16 +559,25 @@
       for (const seg of trace.segments || []) {
         ctx.save();
         if (trace.aligned) {
-          ctx.strokeStyle = 'rgba(125, 232, 178, 0.88)';
-          ctx.lineWidth = 3;
-          ctx.setLineDash([]);
+          ctx.strokeStyle = 'rgba(125, 232, 178, 0.28)';
+          ctx.lineWidth = 8;
+          ctx.beginPath();
+          ctx.moveTo(seg.x1, seg.y1);
+          ctx.lineTo(seg.x2, seg.y2);
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(125, 232, 178, 0.92)';
+          ctx.lineWidth = 2.8;
+          ctx.setLineDash([12, 6]);
+          ctx.lineDashOffset = -elapsedTime * 42;
         } else if (seg.hit) {
-          ctx.strokeStyle = 'rgba(244, 200, 104, 0.78)';
+          ctx.strokeStyle = 'rgba(244, 200, 104, 0.85)';
           ctx.lineWidth = 2.4;
-          ctx.setLineDash([]);
+          ctx.setLineDash([10, 6]);
+          ctx.lineDashOffset = -elapsedTime * 30;
         } else {
-          ctx.strokeStyle = 'rgba(242, 132, 130, 0.72)';
-          ctx.lineWidth = 2;
+          ctx.strokeStyle = 'rgba(242, 132, 130, 0.78)';
+          ctx.lineWidth = 2.1;
           ctx.setLineDash([7, 6]);
         }
 
@@ -554,6 +592,25 @@
         ctx.arc(seg.x2, seg.y2, 3.5, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
+      }
+
+      // Draw crisp X miss/blocked marker when optical alignment fails
+      if (!trace.aligned && trace.missPoint) {
+        const mx = trace.missPoint.x;
+        const my = trace.missPoint.y;
+        ctx.strokeStyle = '#f28482';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(mx - 6, my - 6);
+        ctx.lineTo(mx + 6, my + 6);
+        ctx.moveTo(mx + 6, my - 6);
+        ctx.lineTo(mx - 6, my + 6);
+        ctx.stroke();
+
+        ctx.fillStyle = '#f28482';
+        ctx.font = '700 9.5px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(trace.blockedByObstacle ? 'BLOCKED' : 'MISS', mx, my - 11);
       }
 
       ctx.restore();

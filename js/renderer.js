@@ -93,7 +93,13 @@
         scene.waypoint,
         Boolean(scene.sextantTrace && scene.sextantTrace.aligned)
       );
-      GS.Sprites.drawSextantBeam(ctx, scene.startPos, scene.sextantTrace, this.cfg.COLORS);
+      GS.Sprites.drawSextantBeam(
+        ctx,
+        scene.startPos,
+        scene.sextantTrace,
+        this.cfg.COLORS,
+        scene.elapsedTime
+      );
       this._drawEnvironmentSprites(
         scene.environment,
         scene.movingShoals,

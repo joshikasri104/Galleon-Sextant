@@ -4,12 +4,13 @@
   const GS = (global.GalleonSextant = global.GalleonSextant || {});
 
   /**
-   * Pure 2D optical ray-tracing and sextant alignment calculations.
-   * All alignment states are computed from live mirror angles, ray reflections, and obstacles.
+   * Pure 2D optical ray-tracing and horizon mirror reflection system.
+   * Uses tilted mirror segment intersections and true specular reflection laws.
    */
   const SextantSystem = {
-    MIRROR_HIT_RADIUS: 24,
+    MIRROR_HALF_WIDTH: 24,
     TARGET_HIT_RADIUS: 28,
+    MIN_GRAZING_DOT: 0.08,
 
     /**
      * Computes the ideal mirror surface angle (radians) to reflect a ray from `fromPt`
@@ -40,18 +41,42 @@
     },
 
     /**
-     * Traces the sighting beam from `emitterPos` through `mirrors` toward `targetPos`.
+     * Returns the two endpoints of a mirror's tilted reflective segment.
+     * @param {{ x: number, y: number, w: number, h: number, angleRad: number }} mirror
+     * @returns {{ p1: { x: number, y: number }, p2: { x: number, y: number }, center: { x: number, y: number } }}
+     */
+    getMirrorSegment(mirror) {
+      const center = this.getMirrorCenter(mirror);
+      const tx = Math.cos(mirror.angleRad) * this.MIRROR_HALF_WIDTH;
+      const ty = Math.sin(mirror.angleRad) * this.MIRROR_HALF_WIDTH;
+      return {
+        center,
+        p1: { x: center.x - tx, y: center.y - ty },
+        p2: { x: center.x + tx, y: center.y + ty }
+      };
+    },
+
+    /**
+     * Traces light/sight rays from `emitterPos` across `mirrors` toward `targetPos`,
+     * evaluating nearest physical intersections with mirrors, obstacles, target, and bounds.
      * @param {{ x: number, y: number }} emitterPos
-     * @param {Array<{ x: number, y: number, w: number, h: number, angleRad: number, label?: string }>} mirrors
+     * @param {Array<Object>} mirrors
      * @param {{ x: number, y: number }} targetPos
-     * @param {Array<{ x: number, y: number, w: number, h: number }>} obstacles
+     * @param {Array<Object>} obstacles
      * @param {{ LEFT: number, TOP: number, RIGHT: number, BOTTOM: number }} playArea
+     * @param {{ x: number, y: number }} [initialAimPoint]
      * @returns {Object}
      */
-    traceAlignment(emitterPos, mirrors, targetPos, obstacles, playArea) {
+    traceAlignment(emitterPos, mirrors, targetPos, obstacles, playArea, options = {}) {
+      const opts =
+        options && typeof options.x === 'number'
+          ? { initialAimPoint: options }
+          : options || {};
+      const minBounces = typeof opts.minBounces === 'number' ? opts.minBounces : 1;
       const segments = [];
-      const mirrorStates = mirrors.map((m) => ({
-        id: m.id,
+      const pathMirrorIds = [];
+      const mirrorStates = (mirrors || []).map((m, idx) => ({
+        id: m.id || idx + 1,
         angleDeg: this.angleToDegrees(m.angleRad),
         hit: false,
         aligned: false
@@ -66,133 +91,183 @@
           errorDeg: 180,
           segments,
           mirrorStates,
-          blockedByObstacle: false
+          pathMirrorIds,
+          bounces: 0,
+          blockedByObstacle: false,
+          incomingRayAngle: null,
+          missPoint: null
         };
       }
 
-      const m1Center = this.getMirrorCenter(mirrors[0]);
-      const dirToM1 = this._normalize(m1Center.x - emitterPos.x, m1Center.y - emitterPos.y);
-      const distToM1 = Math.hypot(m1Center.x - emitterPos.x, m1Center.y - emitterPos.y);
+      const firstAim = opts.initialAimPoint || this.getMirrorCenter(mirrors[0]);
+      let origin = { x: emitterPos.x, y: emitterPos.y };
+      let dir = this._normalize(firstAim.x - origin.x, firstAim.y - origin.y);
+      let lastHitMirrorIdx = -1;
+      const visitedMirrors = new Set();
+      const maxSteps = mirrors.length + 2;
 
-      const obsHit0 = this._nearestObstacleDistance(emitterPos, dirToM1, obstacles, distToM1);
-      if (obsHit0 !== null) {
-        segments.push({
-          x1: emitterPos.x,
-          y1: emitterPos.y,
-          x2: emitterPos.x + dirToM1.x * obsHit0,
-          y2: emitterPos.y + dirToM1.y * obsHit0,
-          hit: false
-        });
-        return {
-          aligned: false,
-          stage: 'BLOCKED',
-          statusLabel: 'BEAM BLOCKED',
-          statusClass: 'misaligned',
-          errorDeg: 180,
-          segments,
-          mirrorStates,
-          blockedByObstacle: true
-        };
-      }
-
-      segments.push({
-        x1: emitterPos.x,
-        y1: emitterPos.y,
-        x2: m1Center.x,
-        y2: m1Center.y,
-        hit: true
-      });
-      mirrorStates[0].hit = true;
-
-      // Reflect off Mirror #1
-      const refl1 = this.reflectRay(dirToM1, mirrors[0].angleRad);
-
-      if (mirrors.length === 1) {
-        return this._evaluateFinalLeg(
-          m1Center,
-          refl1,
+      for (let step = 0; step < maxSteps; step += 1) {
+        const hit = this._castNearestRay(
+          origin,
+          dir,
+          mirrors,
           targetPos,
           obstacles,
           playArea,
-          segments,
-          mirrorStates,
-          0
+          lastHitMirrorIdx,
+          step > 0
         );
-      }
 
-      // Check whether Mirror #1's reflected ray reaches Mirror #2 without obstacle blockage
-      const m2Center = this.getMirrorCenter(mirrors[1]);
-      const tM2 = this._intersectRayCircle(m1Center, refl1, m2Center, this.MIRROR_HIT_RADIUS);
-      const wallDist1 = this._intersectRayPlayArea(m1Center, refl1, playArea);
-      const obsDist1 = this._nearestObstacleDistance(m1Center, refl1, obstacles, tM2 !== null ? tM2 : wallDist1);
+        if (hit.kind === 'target') {
+          if (lastHitMirrorIdx >= 0) {
+            mirrorStates[lastHitMirrorIdx].aligned = true;
+          }
+          segments.push({
+            x1: origin.x,
+            y1: origin.y,
+            x2: hit.point.x,
+            y2: hit.point.y,
+            hit: true
+          });
+          const errDeg = this._angleBetweenDeg(
+            dir,
+            this._normalize(targetPos.x - origin.x, targetPos.y - origin.y)
+          );
+          if (pathMirrorIds.length < minBounces) {
+            return this._buildFailureResult({
+              stage: 'INSUFFICIENT_BOUNCES',
+              statusLabel: `BOUNCE ${pathMirrorIds.length}/${minBounces}`,
+              statusClass: 'close',
+              errorDeg: errDeg + 20,
+              segments,
+              mirrorStates,
+              pathMirrorIds,
+              blockedByObstacle: false,
+              missPoint: hit.point
+            });
+          }
+          return {
+            aligned: true,
+            stage: 'ALIGNED',
+            statusLabel: 'OPTICAL LOCK',
+            statusClass: 'aligned',
+            errorDeg: errDeg,
+            segments,
+            mirrorStates,
+            pathMirrorIds,
+            bounces: pathMirrorIds.length,
+            blockedByObstacle: false,
+            incomingRayAngle: Math.atan2(dir.y, dir.x),
+            missPoint: null
+          };
+        }
 
-      if (obsDist1 !== null && (tM2 === null || obsDist1 < tM2)) {
+        if (hit.kind === 'mirror') {
+          const idx = hit.mirrorIndex;
+          // Prevent infinite loop if two mirrors bounce directly back and forth
+          if (visitedMirrors.has(idx)) {
+            segments.push({
+              x1: origin.x,
+              y1: origin.y,
+              x2: hit.point.x,
+              y2: hit.point.y,
+              hit: false
+            });
+            return this._buildFailureResult({
+              stage: 'LOOP',
+              statusLabel: 'MIRROR LOOP',
+              statusClass: 'misaligned',
+              errorDeg: 180,
+              segments,
+              mirrorStates,
+              pathMirrorIds,
+              blockedByObstacle: false,
+              missPoint: hit.point
+            });
+          }
+
+          if (lastHitMirrorIdx >= 0) {
+            mirrorStates[lastHitMirrorIdx].aligned = true;
+          }
+          visitedMirrors.add(idx);
+          mirrorStates[idx].hit = true;
+          pathMirrorIds.push(mirrorStates[idx].id);
+
+          segments.push({
+            x1: origin.x,
+            y1: origin.y,
+            x2: hit.point.x,
+            y2: hit.point.y,
+            hit: true
+          });
+
+          origin = hit.point;
+          dir = this.reflectRay(dir, mirrors[idx].angleRad);
+          lastHitMirrorIdx = idx;
+          continue;
+        }
+
+        // Ray hit either an obstacle or the chamber wall without reaching target
+        const isEdgeOnMiss = lastHitMirrorIdx < 0 && hit.kind === 'wall';
+        const errTarget = this._pickReferencePoint(mirrors, visitedMirrors, targetPos);
+        const errDeg = isEdgeOnMiss
+          ? 90
+          : this._angleBetweenDeg(
+              dir,
+              this._normalize(errTarget.x - origin.x, errTarget.y - origin.y)
+            );
+        const isBlocked = hit.kind === 'obstacle';
+        const activeNum = lastHitMirrorIdx >= 0 ? mirrorStates[lastHitMirrorIdx].id : 1;
+
         segments.push({
-          x1: m1Center.x,
-          y1: m1Center.y,
-          x2: m1Center.x + refl1.x * obsDist1,
-          y2: m1Center.y + refl1.y * obsDist1,
+          x1: origin.x,
+          y1: origin.y,
+          x2: hit.point.x,
+          y2: hit.point.y,
           hit: false
         });
-        return {
-          aligned: false,
-          stage: 'MIRROR_1_BLOCKED',
-          statusLabel: 'M1 BLOCKED',
-          statusClass: 'misaligned',
-          errorDeg: this._angleBetweenDeg(refl1, this._normalize(m2Center.x - m1Center.x, m2Center.y - m1Center.y)),
+
+        const stage =
+          lastHitMirrorIdx < 0
+            ? isBlocked
+              ? 'BLOCKED'
+              : 'MIRROR_1_OFF'
+            : isBlocked
+              ? `MIRROR_${activeNum}_BLOCKED`
+              : `MIRROR_${activeNum}_OFF`;
+
+        const statusLabel = isBlocked
+          ? lastHitMirrorIdx < 0
+            ? 'BEAM BLOCKED'
+            : `M${activeNum} BLOCKED`
+          : isEdgeOnMiss
+            ? 'M1 EDGE-ON'
+            : `M${activeNum} OFF (${Math.round(errDeg)}°)`;
+
+        return this._buildFailureResult({
+          stage,
+          statusLabel,
+          statusClass: !isBlocked && errDeg <= 24 ? 'close' : 'misaligned',
+          errorDeg: errDeg,
           segments,
           mirrorStates,
-          blockedByObstacle: true
-        };
-      }
-
-      if (tM2 === null) {
-        const endDist = wallDist1;
-        const err1 = this._angleBetweenDeg(
-          refl1,
-          this._normalize(m2Center.x - m1Center.x, m2Center.y - m1Center.y)
-        );
-        segments.push({
-          x1: m1Center.x,
-          y1: m1Center.y,
-          x2: m1Center.x + refl1.x * endDist,
-          y2: m1Center.y + refl1.y * endDist,
-          hit: false
+          pathMirrorIds,
+          blockedByObstacle: isBlocked,
+          missPoint: hit.point
         });
-        return {
-          aligned: false,
-          stage: 'MIRROR_1_OFF',
-          statusLabel: `M1 OFF (${Math.round(err1)}°)`,
-          statusClass: err1 <= 24 ? 'close' : 'misaligned',
-          errorDeg: err1,
-          segments,
-          mirrorStates,
-          blockedByObstacle: false
-        };
       }
 
-      // Mirror #1 successfully bounced ray onto Mirror #2
-      mirrorStates[0].aligned = true;
-      mirrorStates[1].hit = true;
-      segments.push({
-        x1: m1Center.x,
-        y1: m1Center.y,
-        x2: m2Center.x,
-        y2: m2Center.y,
-        hit: true
-      });
-
-      const refl2 = this.reflectRay(refl1, mirrors[1].angleRad);
-      return this._evaluateFinalLeg(
-        m2Center,
-        refl2,
-        targetPos,
-        obstacles,
-        playArea,
+      return this._buildFailureResult({
+        stage: 'MAX_BOUNCES',
+        statusLabel: 'MISALIGNED',
+        statusClass: 'misaligned',
+        errorDeg: 180,
         segments,
         mirrorStates,
-        1
-      );
+        pathMirrorIds,
+        blockedByObstacle: false,
+        missPoint: origin
+      });
     },
 
     getMirrorCenter(mirror) {
@@ -203,79 +278,96 @@
       return Math.round(((rad * 180) / Math.PI + 360) % 360);
     },
 
-    _evaluateFinalLeg(origin, rayDir, targetPos, obstacles, playArea, segments, mirrorStates, mirrorIndex) {
-      const tTarget = this._intersectRayCircle(origin, rayDir, targetPos, this.TARGET_HIT_RADIUS);
-      const wallDist = this._intersectRayPlayArea(origin, rayDir, playArea);
-      const obsDist = this._nearestObstacleDistance(
-        origin,
-        rayDir,
-        obstacles,
-        tTarget !== null ? tTarget : wallDist
-      );
-      const errDeg = this._angleBetweenDeg(
-        rayDir,
-        this._normalize(targetPos.x - origin.x, targetPos.y - origin.y)
-      );
-
-      if (obsDist !== null && (tTarget === null || obsDist < tTarget)) {
-        segments.push({
-          x1: origin.x,
-          y1: origin.y,
-          x2: origin.x + rayDir.x * obsDist,
-          y2: origin.y + rayDir.y * obsDist,
-          hit: false
-        });
-        return {
-          aligned: false,
-          stage: `MIRROR_${mirrorIndex + 1}_BLOCKED`,
-          statusLabel: `M${mirrorIndex + 1} BLOCKED`,
-          statusClass: 'misaligned',
-          errorDeg: errDeg,
-          segments,
-          mirrorStates,
-          blockedByObstacle: true
-        };
-      }
-
-      if (tTarget === null) {
-        segments.push({
-          x1: origin.x,
-          y1: origin.y,
-          x2: origin.x + rayDir.x * wallDist,
-          y2: origin.y + rayDir.y * wallDist,
-          hit: false
-        });
-        return {
-          aligned: false,
-          stage: `MIRROR_${mirrorIndex + 1}_OFF`,
-          statusLabel: `M${mirrorIndex + 1} OFF (${Math.round(errDeg)}°)`,
-          statusClass: errDeg <= 24 ? 'close' : 'misaligned',
-          errorDeg: errDeg,
-          segments,
-          mirrorStates,
-          blockedByObstacle: false
-        };
-      }
-
-      mirrorStates[mirrorIndex].aligned = true;
-      segments.push({
-        x1: origin.x,
-        y1: origin.y,
-        x2: targetPos.x,
-        y2: targetPos.y,
-        hit: true
-      });
-
-      return {
-        aligned: true,
-        stage: 'ALIGNED',
-        statusLabel: 'OPTICAL LOCK',
-        statusClass: 'aligned',
-        errorDeg: errDeg,
-        segments,
-        mirrorStates,
-        blockedByObstacle: false
+    _castNearestRay(origin, dir, mirrors, targetPos, obstacles, playArea, ignoreMirrorIdx, canHitTarget) {
+      const wallDist = this._intersectRayPlayArea(origin, dir, playArea);
+      let best = {
+        kind: 'wall',
+        t: wallDist,
+        point: { x: origin.x + dir.x * wallDist, y: origin.y + dir.y * wallDist }
       };
+
+      const obsDist = this._nearestObstacleDistance(origin, dir, obstacles, best.t);
+      if (obsDist !== null && obsDist < best.t) {
+        best = {
+          kind: 'obstacle',
+          t: obsDist,
+          point: { x: origin.x + dir.x * obsDist, y: origin.y + dir.y * obsDist }
+        };
+      }
+
+      if (canHitTarget) {
+        const targetDist = this._intersectRayCircle(origin, dir, targetPos, this.TARGET_HIT_RADIUS);
+        if (targetDist !== null && targetDist < best.t) {
+          best = {
+            kind: 'target',
+            t: targetDist,
+            point: { x: targetPos.x, y: targetPos.y }
+          };
+        }
+      }
+
+      for (let i = 0; i < mirrors.length; i += 1) {
+        if (i === ignoreMirrorIdx) continue;
+        const mirror = mirrors[i];
+        const nx = -Math.sin(mirror.angleRad);
+        const ny = Math.cos(mirror.angleRad);
+        if (Math.abs(dir.x * nx + dir.y * ny) < this.MIN_GRAZING_DOT) continue;
+
+        const seg = this.getMirrorSegment(mirror);
+        const tMirror = this._intersectRaySegment(origin, dir, seg.p1, seg.p2);
+        if (tMirror !== null && tMirror < best.t) {
+          best = {
+            kind: 'mirror',
+            mirrorIndex: i,
+            t: tMirror,
+            point: { x: origin.x + dir.x * tMirror, y: origin.y + dir.y * tMirror }
+          };
+        }
+      }
+
+      return best;
+    },
+
+    _pickReferencePoint(mirrors, visitedMirrors, targetPos) {
+      for (let i = 0; i < mirrors.length; i += 1) {
+        if (!visitedMirrors.has(i)) {
+          return this.getMirrorCenter(mirrors[i]);
+        }
+      }
+      return targetPos;
+    },
+
+    _buildFailureResult(data) {
+      return {
+        aligned: false,
+        stage: data.stage,
+        statusLabel: data.statusLabel,
+        statusClass: data.statusClass,
+        errorDeg: data.errorDeg,
+        segments: data.segments,
+        mirrorStates: data.mirrorStates,
+        pathMirrorIds: data.pathMirrorIds,
+        bounces: data.pathMirrorIds.length,
+        blockedByObstacle: data.blockedByObstacle,
+        incomingRayAngle: null,
+        missPoint: data.missPoint
+      };
+    },
+
+    _intersectRaySegment(origin, dir, p1, p2) {
+      const vx = p2.x - p1.x;
+      const vy = p2.y - p1.y;
+      const denom = dir.x * vy - dir.y * vx;
+      if (Math.abs(denom) < 1e-6) return null;
+
+      const wx = p1.x - origin.x;
+      const wy = p1.y - origin.y;
+      const t = (wx * vy - wy * vx) / denom;
+      const u = (wx * dir.y - wy * dir.x) / denom;
+      if (t > 4 && u >= 0 && u <= 1) {
+        return t;
+      }
+      return null;
     },
 
     _intersectRayCircle(origin, dir, center, radius) {
@@ -320,7 +412,7 @@
     },
 
     _intersectRayPlayArea(origin, dir, area) {
-      let tMin = 900;
+      let tMin = 1500;
       if (dir.x > 1e-6) tMin = Math.min(tMin, (area.RIGHT - origin.x) / dir.x);
       else if (dir.x < -1e-6) tMin = Math.min(tMin, (area.LEFT - origin.x) / dir.x);
       if (dir.y > 1e-6) tMin = Math.min(tMin, (area.BOTTOM - origin.y) / dir.y);

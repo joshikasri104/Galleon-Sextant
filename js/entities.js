@@ -145,10 +145,25 @@
       this.y = y;
       this.label = label;
       this.pulsePhase = 0;
+      this.armOffset = 0;
+      this.isOpticallyLocked = false;
+      this.incomingRayAngle = null;
+      this.reflectionErrorDeg = 180;
+    }
+
+    /**
+     * Connects live horizon-mirror reflection results to the sextant mechanism.
+     * @param {{ aligned: boolean, incomingRayAngle: number | null, errorDeg: number }} trace
+     */
+    applyReflectionState(trace) {
+      if (!trace) return;
+      this.isOpticallyLocked = Boolean(trace.aligned);
+      this.incomingRayAngle = trace.incomingRayAngle;
+      this.reflectionErrorDeg = typeof trace.errorDeg === 'number' ? trace.errorDeg : 180;
     }
 
     update(dt) {
-      this.pulsePhase += dt * 2.2;
+      this.pulsePhase += dt * (this.isOpticallyLocked ? 3.8 : 2.2);
     }
   }
 

@@ -297,13 +297,19 @@
       const level = this.getCurrentLevel();
       const env = level.environment || {};
       const obstacles = [...(env.brokenStructures || []), ...(env.cannonBallasts || [])];
+      const wasAligned = Boolean(this.sextantTrace && this.sextantTrace.aligned);
       this.sextantTrace = GS.SextantSystem.traceAlignment(
         level.startPos,
         this.horizonMirrors,
         this.waypoint,
         obstacles,
-        this.cfg.PLAY_AREA
+        this.cfg.PLAY_AREA,
+        { minBounces: this.horizonMirrors.length }
       );
+      this.waypoint.applyReflectionState(this.sextantTrace);
+      if (!wasAligned && this.sextantTrace.aligned && this.state === this.cfg.GAME_STATES.PLAYING) {
+        this.sound.playLaunch();
+      }
       return this.sextantTrace;
     }
 
