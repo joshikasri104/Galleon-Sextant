@@ -71,6 +71,7 @@
 
       // Reusable per-frame scratch containers to prevent GC churn
       this._sextantPedestalScratch = { x: 0, y: 0, w: 56, h: 56 };
+      this._singleShoalScratch = [null];
       this._ballastSolidsScratch = [];
       this._vesselSolidsScratch = [];
       this._sextantObstaclesScratch = [];
@@ -598,7 +599,7 @@
       const arrived = distToTarget <= this.cfg.SEXTANT_THRESHOLDS.WAYPOINT_ARRIVAL_RADIUS;
 
       if (safety.inLane && !this.movingShoals.some((s) => s.collidesWithCircle(this.galleon, this.cfg.PLAY_AREA.SHIP_RADIUS))) {
-        const cap = safety.safe ? 100 : 95;
+        const cap = safety.safe ? 99 : 95;
         this.chartingProgress = Math.max(this.chartingProgress, Math.min(cap, safety.rawProgress));
       }
 
@@ -669,10 +670,13 @@
       if (!trace.aligned) {
         return 0;
       }
+      if (this.routeCharted) {
+        return 100;
+      }
 
       const safety = this.evaluateChartingSafety();
       const progress = Math.max(this.chartingProgress, safety.inLane ? safety.rawProgress : 0);
-      return safety.safe ? progress : Math.min(95, progress);
+      return safety.safe ? Math.min(99, progress) : Math.min(95, progress);
     }
 
     _recomputeSextantAlignment() {
@@ -1345,19 +1349,18 @@
         this.collisionState.shoalHits += 1;
         this.collisionState.totalCollisions += 1;
         this.collisionState.lastEvent = 'vessel-shoal';
-        this._collisionCooldown = 0.75;
+        this._collisionCooldown = 1.0;
         this.remainingTimeSec = Math.max(0, this.remainingTimeSec - 3);
 
-        const sx = hitShoal.x + hitShoal.w * 0.5;
-        const sy = hitShoal.y + hitShoal.h * 0.5;
-        const dx = this.galleon.x - sx;
-        const dy = this.galleon.y - sy;
-        const len = Math.hypot(dx, dy) || 1;
-
-        this.galleon.x += (dx / len) * 28;
-        this.galleon.y += (dy / len) * 28;
+        this._singleShoalScratch[0] = hitShoal;
+        GS.CollisionSystem.resolveCircleAgainstWorld(
+          this.galleon,
+          shipRadius,
+          this._singleShoalScratch,
+          this.cfg.PLAY_AREA
+        );
+        this._singleShoalScratch[0] = null;
         this.galleon.speed *= 0.35;
-        this.galleon._clampToPlayArea();
 
         this.sound.playCollision();
         this.collisionFlash = {

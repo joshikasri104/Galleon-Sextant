@@ -133,6 +133,14 @@
 
     destroy() {
       this.stopMusic();
+      if (this._ctx && typeof this._ctx.close === 'function') {
+        try {
+          this._ctx.close().catch(() => {});
+        } catch (err) {
+          // Ignore close errors in non-standard audio contexts.
+        }
+        this._ctx = null;
+      }
     }
 
     _playSfx(name, freq, duration, type, volume, delay = 0) {
