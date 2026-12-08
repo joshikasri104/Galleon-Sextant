@@ -142,6 +142,14 @@ body {
   text-shadow: 0 0 8px rgba(244, 200, 104, 0.45);
 }
 
+#hud-hull.hull-critical {
+  color: var(--status-bad);
+}
+
+.failure-kicker {
+  color: var(--status-bad);
+}
+
 .hud-controls {
   display: flex;
   align-items: center;

@@ -22,7 +22,7 @@
       PLAYING: 'PLAYING',
       PAUSED: 'PAUSED',
       VICTORY: 'VICTORY',
-      TIMEOUT: 'TIMEOUT'
+      FAILURE: 'FAILURE'
     }),
     MENU_VIEWS: Object.freeze({
       MAIN: 'MAIN',
@@ -31,7 +31,7 @@
       CONTROLS: 'CONTROLS',
       PAUSED: 'PAUSED',
       VICTORY: 'VICTORY',
-      TIMEOUT: 'TIMEOUT'
+      FAILURE: 'FAILURE'
     }),
     LEVELS: Object.freeze([
       Object.freeze({
@@ -43,6 +43,7 @@
         subtitle: 'Learn mirror rotation, horizon alignment, and safe sea-lane charting.',
         depthMeters: 42,
         timeLimitSec: 120,
+        maxDamageHits: 4,
         cannonDifficulty: 0.45,
         mirrorHalfWidth: 26,
         targetHitRadius: 30,
@@ -86,6 +87,7 @@
         subtitle: 'Navigate multiple moving shoals with tighter horizon mirror precision.',
         depthMeters: 56,
         timeLimitSec: 105,
+        maxDamageHits: 3,
         cannonDifficulty: 0.85,
         mirrorHalfWidth: 21,
         targetHitRadius: 20,
@@ -131,6 +133,7 @@
         subtitle: 'Master 5th-action gravity shifts, rolling cannon ballast, and complex shoals.',
         depthMeters: 74,
         timeLimitSec: 105,
+        maxDamageHits: 3,
         cannonDifficulty: 1.25,
         mirrorHalfWidth: 18,
         targetHitRadius: 17,
@@ -177,6 +180,7 @@
         subtitle: 'Align three horizon mirrors amid shifting gravity, rolling cannon ballast, and four shoals.',
         depthMeters: 98,
         timeLimitSec: 95,
+        maxDamageHits: 2,
         cannonDifficulty: 1.45,
         mirrorHalfWidth: 17,
         targetHitRadius: 15,

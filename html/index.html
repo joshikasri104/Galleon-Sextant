@@ -45,6 +45,10 @@
           <span id="hud-timer" class="metric-value">02:00</span>
         </div>
         <div class="hud-metric">
+          <span class="metric-label">Hull</span>
+          <span id="hud-hull" class="metric-value">4 / 4</span>
+        </div>
+        <div class="hud-metric">
           <span class="metric-label">Charted</span>
           <span id="hud-objectives" class="metric-value">0 / 4</span>
         </div>
@@ -191,17 +195,20 @@
           </div>
         </section>
 
-        <!-- Timeout View -->
-        <section id="view-timeout" class="menu-card menu-view" aria-label="Time Expired" hidden>
-          <p class="overlay-kicker">Voyage Lost</p>
-          <h2 class="section-heading">Time Expired</h2>
-          <p class="overlay-subtitle">
-            The chamber current shifted before the Safe Sea-Lane could be charted.
+        <!-- Failure Screen View -->
+        <section id="view-failure" class="menu-card menu-view" aria-label="Voyage Failed" hidden>
+          <p class="overlay-kicker failure-kicker">Voyage Lost</p>
+          <h2 id="failure-title" class="section-heading">Voyage Failed</h2>
+          <p id="failure-reason" class="overlay-subtitle">
+            The expedition could not chart the Safe Sea-Lane in time.
+          </p>
+          <p id="failure-summary" class="status-note">
+            Hull Integrity: 0 / 4 · Charting Progress: 0%
           </p>
 
           <div class="menu-actions">
-            <button id="timeout-restart-btn" type="button" class="primary-btn">Retry Chamber</button>
-            <button id="timeout-menu-btn" type="button" class="secondary-btn">Main Menu</button>
+            <button id="retry-btn" type="button" class="primary-btn">Retry</button>
+            <button id="failure-menu-btn" type="button" class="secondary-btn">Main Menu</button>
           </div>
         </section>
       </div>

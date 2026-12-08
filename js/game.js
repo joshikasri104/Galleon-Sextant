@@ -41,6 +41,9 @@
       this.routeCharted = false;
       this.collisionCount = 0;
       this.hazardHitCount = 0;
+      this.damageHits = 0;
+      this.failureReason = null;
+      this.failureMessage = '';
       this.collisionState = {
         wallHits: 0,
         solidHits: 0,
@@ -847,6 +850,9 @@
       this.gravityShiftCount = 0;
       this.collisionCount = 0;
       this.hazardHitCount = 0;
+      this.damageHits = 0;
+      this.failureReason = null;
+      this.failureMessage = '';
       this.collisionState = {
         wallHits: 0,
         solidHits: 0,
@@ -898,11 +904,11 @@
       if (el.victoryMenuBtn) {
         el.victoryMenuBtn.addEventListener('click', () => this.returnToMainMenu());
       }
-      if (el.timeoutRestartBtn) {
-        el.timeoutRestartBtn.addEventListener('click', () => this.restartLevel());
+      if (el.retryBtn) {
+        el.retryBtn.addEventListener('click', () => this.restartLevel());
       }
-      if (el.timeoutMenuBtn) {
-        el.timeoutMenuBtn.addEventListener('click', () => this.returnToMainMenu());
+      if (el.failureMenuBtn) {
+        el.failureMenuBtn.addEventListener('click', () => this.returnToMainMenu());
       }
 
       el.hudPauseBtn.addEventListener('click', () => this.togglePause());
@@ -918,7 +924,7 @@
             this.cfg.GAME_STATES.PLAYING,
             this.cfg.GAME_STATES.PAUSED,
             this.cfg.GAME_STATES.VICTORY,
-            this.cfg.GAME_STATES.TIMEOUT
+            this.cfg.GAME_STATES.FAILURE
           ].includes(this.state)
         ) {
           this.restartLevel();
@@ -1078,13 +1084,32 @@
       this._updateChartingProgress();
 
       if (this.state === this.cfg.GAME_STATES.PLAYING && this.remainingTimeSec <= 0) {
-        this.state = this.cfg.GAME_STATES.TIMEOUT;
-        this.activeView = this.cfg.MENU_VIEWS.TIMEOUT;
-        this.sound.playLocked();
-        this._setFeedback('Time expired before Safe Sea-Lane could be charted.', 'bad');
-        this._syncOverlay();
+        this.triggerFailure(
+          'TIME_EXPIRED',
+          'Time expired before the Safe Sea-Lane could be charted.'
+        );
       }
 
+      this._syncHud();
+    }
+
+    /**
+     * Transitions the game into the FAILURE state with an explicit reason and refreshes UI.
+     * @param {string} reasonKey
+     * @param {string} message
+     */
+    triggerFailure(reasonKey, message) {
+      if (this.state === this.cfg.GAME_STATES.VICTORY || this.state === this.cfg.GAME_STATES.FAILURE) {
+        return;
+      }
+      this.failureReason = reasonKey;
+      this.failureMessage = message;
+      this.routeCharted = false;
+      this.state = this.cfg.GAME_STATES.FAILURE;
+      this.activeView = this.cfg.MENU_VIEWS.FAILURE;
+      this.sound.playLocked();
+      this._setFeedback(message, 'bad');
+      this._syncOverlay();
       this._syncHud();
     }
 
@@ -1170,6 +1195,7 @@
 
       if (hitShoal && this._collisionCooldown <= 0) {
         this.collisionCount += 1;
+        this.damageHits += 1;
         this.collisionState.shoalHits += 1;
         this.collisionState.totalCollisions += 1;
         this.collisionState.lastEvent = 'vessel-shoal';
@@ -1189,10 +1215,18 @@
 
         this.sound.playLocked();
         this._setFeedback(
-          'COLLISION! Struck a moving shoal (-3s). Follow emerald safe route markers.',
+          'COLLISION! Struck a moving shoal (-3s, -1 Hull). Follow emerald safe route markers.',
           'bad',
           { x: this.galleon.x, y: this.galleon.y, color: '#f28482' }
         );
+
+        const maxHits = this.getCurrentLevel().maxDamageHits || 3;
+        if (this.damageHits >= maxHits) {
+          this.triggerFailure(
+            'HULL_BREACH',
+            `Hull integrity lost after ${this.damageHits}/${maxHits} dangerous collisions.`
+          );
+        }
       }
 
       return hitShoal;
@@ -1266,6 +1300,7 @@
 
         if (this._hazardGraceTimer <= 0 && this._hazardCooldown <= 0 && hitHazard.isHazardActive()) {
           this.hazardHitCount += 1;
+          this.damageHits += 1;
           this.collisionState.ballastHits += 1;
           this.collisionState.totalCollisions += 1;
           this.collisionState.lastEvent = 'vessel-ballast';
@@ -1274,10 +1309,18 @@
           this.galleon.speed *= 0.3;
           this.sound.playLocked();
           this._setFeedback(
-            `HAZARD! Struck shifting ${hitHazard.variant === 'cannon' ? 'cannon' : 'ballast'} (-${phys.HAZARD_TIME_PENALTY_SEC}s).`,
+            `HAZARD! Struck shifting ${hitHazard.variant === 'cannon' ? 'cannon' : 'ballast'} (-${phys.HAZARD_TIME_PENALTY_SEC}s, -1 Hull).`,
             'bad',
             { x: this.galleon.x, y: this.galleon.y, color: '#f28482' }
           );
+
+          const maxHits = this.getCurrentLevel().maxDamageHits || 3;
+          if (this.damageHits >= maxHits) {
+            this.triggerFailure(
+              'HULL_BREACH',
+              `Hull integrity lost after ${this.damageHits}/${maxHits} dangerous collisions.`
+            );
+          }
         }
       }
 
@@ -1360,7 +1403,7 @@
 
     _syncOverlay() {
       const el = this.elements;
-      const { PLAYING, PAUSED, VICTORY, TIMEOUT } = this.cfg.GAME_STATES;
+      const { PLAYING, PAUSED, VICTORY, FAILURE } = this.cfg.GAME_STATES;
       const VIEWS = this.cfg.MENU_VIEWS;
 
       if (this.state === PLAYING) {
@@ -1372,7 +1415,7 @@
       let targetView = this.activeView;
       if (this.state === PAUSED) targetView = VIEWS.PAUSED;
       else if (this.state === VICTORY) targetView = VIEWS.VICTORY;
-      else if (this.state === TIMEOUT) targetView = VIEWS.TIMEOUT;
+      else if (this.state === FAILURE) targetView = VIEWS.FAILURE;
 
       if (targetView === VIEWS.VICTORY && el.victorySummary) {
         const level = this.getCurrentLevel();
@@ -1390,6 +1433,24 @@
         }
       }
 
+      if (targetView === VIEWS.FAILURE) {
+        const level = this.getCurrentLevel();
+        const maxHits = level.maxDamageHits || 3;
+        const remainingHull = Math.max(0, maxHits - this.damageHits);
+        if (el.failureTitle) {
+          el.failureTitle.textContent =
+            this.failureReason === 'HULL_BREACH' ? 'Hull Breached' : 'Time Expired';
+        }
+        if (el.failureReason) {
+          el.failureReason.textContent =
+            this.failureMessage || 'The expedition could not complete the chart.';
+        }
+        if (el.failureSummary) {
+          el.failureSummary.textContent =
+            `Level ${level.id} (${level.name}) · Hull: ${remainingHull}/${maxHits} · Progress: ${this.chartingProgress}%`;
+        }
+      }
+
       const viewMap = {
         [VIEWS.MAIN]: el.viewMain,
         [VIEWS.LEVELS]: el.viewLevels,
@@ -1397,7 +1458,7 @@
         [VIEWS.CONTROLS]: el.viewControls,
         [VIEWS.PAUSED]: el.viewPaused,
         [VIEWS.VICTORY]: el.viewVictory,
-        [VIEWS.TIMEOUT]: el.viewTimeout
+        [VIEWS.FAILURE]: el.viewFailure
       };
 
       for (const [name, viewEl] of Object.entries(viewMap)) {
@@ -1444,6 +1505,14 @@
       if (el.hudObjectives) {
         el.hudObjectives.textContent = `${this.completedLevels.size} / ${this.cfg.LEVELS.length}`;
       }
+      if (el.hudHull) {
+        const maxHits = level.maxDamageHits || 3;
+        const remainingHull = Math.max(0, maxHits - this.damageHits);
+        el.hudHull.textContent = `${remainingHull} / ${maxHits}`;
+        if (el.hudHull.classList) {
+          el.hudHull.classList.toggle('hull-critical', remainingHull <= 1);
+        }
+      }
       if (el.hudSelected) {
         el.hudSelected.textContent = this.selectedObject ? this.selectedObject.label : 'None';
       }
@@ -1452,8 +1521,8 @@
         el.hudFeedback.className = `feedback-value tone-${this.feedback.tone}`;
       }
 
-      const { TITLE, PAUSED, VICTORY, TIMEOUT } = this.cfg.GAME_STATES;
-      el.hudPauseBtn.disabled = this.state === TITLE || this.state === VICTORY || this.state === TIMEOUT;
+      const { TITLE, PAUSED, VICTORY, FAILURE } = this.cfg.GAME_STATES;
+      el.hudPauseBtn.disabled = this.state === TITLE || this.state === VICTORY || this.state === FAILURE;
       el.hudPauseBtn.textContent = this.state === PAUSED ? 'Resume' : 'Pause';
 
       if (this.state === TITLE) {
@@ -1462,9 +1531,9 @@
       } else if (this.state === VICTORY) {
         el.hudInstructions.textContent =
           `Route charted! Completed ${this.completedLevels.size}/${this.cfg.LEVELS.length} Safe Sea-Lane objectives.`;
-      } else if (this.state === TIMEOUT) {
+      } else if (this.state === FAILURE) {
         el.hudInstructions.textContent =
-          'Time expired — click Restart (R) to chart this Safe Sea-Lane again.';
+          `${this.failureMessage || 'Voyage failed'} — click Retry (R) or Main Menu.`;
       } else if (this.state === PAUSED) {
         el.hudInstructions.textContent =
           'Voyage paused — click Resume, Restart (R), or press P / Esc to continue.';
