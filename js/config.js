@@ -40,6 +40,7 @@
         subtitle: 'Calibrate your brass sextant beneath the sunlit stern windows.',
         depthMeters: 42,
         timeLimitSec: 90,
+        cannonDifficulty: 0.75,
         initialGravity: 'DOWN',
         currentAngleRad: Math.PI / 4,
         currentKnots: 12,
@@ -76,6 +77,7 @@
         subtitle: 'Navigate stronger cross-currents around the sunken chart table.',
         depthMeters: 56,
         timeLimitSec: 105,
+        cannonDifficulty: 1.0,
         initialGravity: 'DOWN',
         currentAngleRad: (Math.PI * 3) / 4,
         currentKnots: 16,
@@ -113,6 +115,7 @@
         subtitle: 'Thread narrow timber bulkheads through deep abyssal surge.',
         depthMeters: 74,
         timeLimitSec: 120,
+        cannonDifficulty: 1.25,
         initialGravity: 'RIGHT',
         currentAngleRad: -Math.PI / 6,
         currentKnots: 20,
@@ -150,6 +153,7 @@
         subtitle: 'Recover the lost astrolabe in the deepest hull chamber.',
         depthMeters: 98,
         timeLimitSec: 135,
+        cannonDifficulty: 1.45,
         initialGravity: 'UP',
         currentAngleRad: -Math.PI / 2,
         currentKnots: 24,
@@ -169,8 +173,9 @@
             { x: 754, y: 325, w: 46, h: 36, angleRad: 0.45 }
           ]),
           cannonBallasts: Object.freeze([
-            { x: 515, y: 576, w: 66, h: 44, variant: 'ballast' },
-            { x: 700, y: 576, w: 66, h: 44, variant: 'ballast' }
+            { x: 230, y: 215, w: 68, h: 48, variant: 'cannon' },
+            { x: 515, y: 572, w: 66, h: 44, variant: 'ballast' },
+            { x: 700, y: 572, w: 66, h: 44, variant: 'ballast' }
           ]),
           movingShoals: Object.freeze([
             { x: 460, y: 235, w: 116, h: 52, speed: 122, minX: 280, maxX: 900, pattern: 'horizontal', variant: 'fish' },
@@ -201,7 +206,12 @@
       GRAVITY_ACCEL: 260,
       MAX_SPEED: 230,
       WATER_DRAG: 2.2,
-      RESTITUTION: 0.14
+      RESTITUTION: 0.14,
+      CANNON_SPEED_THRESHOLD: 22,
+      WARNING_RADIUS: 115,
+      SPAWN_GRACE_SEC: 1.2,
+      HAZARD_COOLDOWN_SEC: 1.0,
+      HAZARD_TIME_PENALTY_SEC: 4
     }),
     GRAVITY_DIRECTIONS: Object.freeze([
       Object.freeze({ id: 'DOWN', label: '↓ Down', angleRad: Math.PI / 2 }),

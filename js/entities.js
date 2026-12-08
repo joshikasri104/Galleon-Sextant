@@ -311,17 +311,22 @@
   }
 
   /**
-   * Movable iron/stone ballast object affected by gravity shifts and solid collisions.
+   * Movable cannon & ballast hazard object affected by gravity shifts, predictable roll
+   * patterns, level difficulty scaling, and solid collision resolution.
    */
   class BallastObject {
-    constructor(spec, config) {
+    constructor(spec, config, difficultyScale = 1) {
       this.x = spec.x;
       this.y = spec.y;
       this.w = spec.w;
       this.h = spec.h;
       this.variant = spec.variant || 'ballast';
+      this.difficultyScale = difficultyScale;
       this.vx = 0;
       this.vy = 0;
+      this.rollPhase = 0;
+      this.isWarning = false;
+      this.isCollidingWithVessel = false;
       this.playArea = config.PLAY_AREA;
       this.physics = config.BALLAST_PHYSICS;
     }
@@ -335,8 +340,8 @@
     }
 
     /**
-     * Advances ballast physics using fixed sub-steps, solid boundary clamping,
-     * and axis-separated AABB collision resolution.
+     * Advances ballast/cannon physics using fixed sub-steps, gravity pull, predictable
+     * deck-roll surge for wheeled cannons, and solid AABB collision resolution.
      * @param {number} dt
      * @param {number} gravityAngle
      * @param {Array<{ x: number, y: number, w: number, h: number }>} solidBoxes
@@ -345,22 +350,32 @@
       if (dt <= 0) return;
       const subSteps = Math.max(1, Math.ceil(dt / (1 / 60)));
       const stepDt = dt / subSteps;
-      const gx = Math.cos(gravityAngle) * this.physics.GRAVITY_ACCEL;
-      const gy = Math.sin(gravityAngle) * this.physics.GRAVITY_ACCEL;
+      const scale = this.difficultyScale;
+      const accelMag = this.physics.GRAVITY_ACCEL * (this.variant === 'cannon' ? 0.85 * scale : scale);
+      const gx = Math.cos(gravityAngle) * accelMag;
+      const gy = Math.sin(gravityAngle) * accelMag;
+
+      // Wheeled naval cannons exhibit a predictable tangential deck-roll cycle perpendicular to gravity
+      const perpX = -Math.sin(gravityAngle);
+      const perpY = Math.cos(gravityAngle);
+      const maxSpeed = this.physics.MAX_SPEED * Math.max(0.75, scale);
 
       for (let step = 0; step < subSteps; step += 1) {
-        this.vx += gx * stepDt;
-        this.vy += gy * stepDt;
+        this.rollPhase += stepDt * 1.35 * scale;
+        const rollAccel = this.variant === 'cannon' ? Math.sin(this.rollPhase) * 95 * scale : 0;
+
+        this.vx += (gx + perpX * rollAccel) * stepDt;
+        this.vy += (gy + perpY * rollAccel) * stepDt;
 
         const dragFactor = Math.max(0, 1 - this.physics.WATER_DRAG * stepDt);
         this.vx *= dragFactor;
         this.vy *= dragFactor;
 
         const speed = Math.hypot(this.vx, this.vy);
-        if (speed > this.physics.MAX_SPEED) {
-          const scale = this.physics.MAX_SPEED / speed;
-          this.vx *= scale;
-          this.vy *= scale;
+        if (speed > maxSpeed) {
+          const clampRatio = maxSpeed / speed;
+          this.vx *= clampRatio;
+          this.vy *= clampRatio;
         }
 
         // X-axis sweep and solid collision resolution
@@ -371,6 +386,29 @@
         this.y += this.vy * stepDt;
         this._resolveAxisCollisions('y', solidBoxes);
       }
+    }
+
+    /**
+     * Returns true when this object poses an active moving hazard or cannon threat.
+     * @returns {boolean}
+     */
+    isHazardActive() {
+      const speed = Math.hypot(this.vx, this.vy);
+      return this.variant === 'cannon' || speed >= this.physics.CANNON_SPEED_THRESHOLD;
+    }
+
+    /**
+     * Checks circle-vs-AABB overlap against a circular entity.
+     * @param {{ x: number, y: number }} center
+     * @param {number} radius
+     * @returns {boolean}
+     */
+    collidesWithCircle(center, radius) {
+      const closestX = Math.max(this.x, Math.min(center.x, this.x + this.w));
+      const closestY = Math.max(this.y, Math.min(center.y, this.y + this.h));
+      const dx = center.x - closestX;
+      const dy = center.y - closestY;
+      return dx * dx + dy * dy <= radius * radius;
     }
 
     getBounds() {

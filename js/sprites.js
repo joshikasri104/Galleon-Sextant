@@ -341,14 +341,46 @@
     },
 
     /**
-     * Draws heavy iron cannon ballast objects (iron cannon barrel, cannonball stack, or ballast block).
+     * Draws heavy iron cannon ballast objects (iron cannon barrel, cannonball stack, or ballast block)
+     * along with hazard warnings and velocity trajectory arrows when shifting.
      * @param {CanvasRenderingContext2D} ctx
-     * @param {{ x: number, y: number, w: number, h: number, variant?: string }} obj
+     * @param {{ x: number, y: number, w: number, h: number, variant?: string, vx?: number, vy?: number, isWarning?: boolean }} obj
      * @param {Object} colors
      */
     drawCannonBallast(ctx, obj, colors) {
-      const { x, y, w, h, variant = 'cannon' } = obj;
+      const { x, y, w, h, variant = 'cannon', vx = 0, vy = 0, isWarning = false } = obj;
+      const cx = x + w * 0.5;
+      const cy = y + h * 0.5;
+      const speed = Math.hypot(vx, vy);
       ctx.save();
+
+      if (isWarning && (variant === 'cannon' || variant === 'ballast')) {
+        ctx.strokeStyle = 'rgba(242, 132, 130, 0.78)';
+        ctx.fillStyle = 'rgba(242, 132, 130, 0.12)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x - 5, y - 5, w + 10, h + 10);
+        ctx.fillRect(x - 5, y - 5, w + 10, h + 10);
+
+        if (speed > 8) {
+          const nx = vx / speed;
+          const ny = vy / speed;
+          const arrowLen = Math.min(54, 24 + speed * 0.25);
+          ctx.save();
+          ctx.setLineDash([5, 4]);
+          ctx.strokeStyle = '#f4c868';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx + nx * arrowLen, cy + ny * arrowLen);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.fillStyle = '#f28482';
+        ctx.font = '700 9.5px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('! HAZARD', cx, y - 9);
+      }
 
       if (variant === 'balls') {
         // Pyramid of iron cannonballs on a wooden pallet

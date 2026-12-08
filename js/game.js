@@ -38,7 +38,10 @@
       this.chartingProgress = 0;
       this.routeCharted = false;
       this.collisionCount = 0;
+      this.hazardHitCount = 0;
       this._collisionCooldown = 0;
+      this._hazardCooldown = 0;
+      this._hazardGraceTimer = 0;
       this.selectedObject = null;
       this.hoveredObject = null;
       this.feedback = { text: 'Ready to dive.', tone: 'neutral', ripple: null };
@@ -706,10 +709,11 @@
       }
 
       const cannonSpecs = env.cannonBallasts || [];
-      this.fixedCannonBallasts = cannonSpecs.filter((c) => c.variant !== 'ballast');
+      const diffScale = level.cannonDifficulty || 1;
+      this.fixedCannonBallasts = cannonSpecs.filter((c) => c.variant === 'balls');
       this.movableBallasts = cannonSpecs
-        .filter((c) => c.variant === 'ballast')
-        .map((c) => new GS.BallastObject(c, this.cfg));
+        .filter((c) => c.variant === 'cannon' || c.variant === 'ballast')
+        .map((c) => new GS.BallastObject(c, this.cfg, diffScale));
       this.movingShoals = (env.movingShoals || []).map((spec) => new GS.MovingShoal(spec));
       this.selectedObject = null;
       this.hoveredObject = null;
@@ -718,7 +722,10 @@
       this.totalValidActions = 0;
       this.gravityShiftCount = 0;
       this.collisionCount = 0;
+      this.hazardHitCount = 0;
       this._collisionCooldown = 0;
+      this._hazardCooldown = 0;
+      this._hazardGraceTimer = this.cfg.BALLAST_PHYSICS.SPAWN_GRACE_SEC;
       this.chartingProgress = 0;
       this.routeCharted = false;
       this.remainingTimeSec = level.timeLimitSec;
@@ -897,13 +904,19 @@
       if (this._collisionCooldown > 0) {
         this._collisionCooldown = Math.max(0, this._collisionCooldown - dt);
       }
+      if (this._hazardCooldown > 0) {
+        this._hazardCooldown = Math.max(0, this._hazardCooldown - dt);
+      }
+      if (this._hazardGraceTimer > 0) {
+        this._hazardGraceTimer = Math.max(0, this._hazardGraceTimer - dt);
+      }
       const activeGravityAngle = this.visualGravityAngle;
       const env = level.environment || {};
       const sextantPedestal = {
-        x: this.waypoint.x - 24,
-        y: this.waypoint.y - 24,
-        w: 48,
-        h: 48
+        x: this.waypoint.x - 28,
+        y: this.waypoint.y - 28,
+        w: 56,
+        h: 56
       };
       const ballastSolids = [
         ...(env.brokenStructures || []),
@@ -923,6 +936,7 @@
         sail: this.input.getSailAxis()
       };
       this.galleon.update(dt, controls, level.currentAngleRad, activeGravityAngle);
+      this._handleBallastHazards();
       this.galleon.resolveSolidCollisions([
         ...(env.brokenStructures || []),
         ...this.fixedCannonBallasts,
@@ -1000,6 +1014,78 @@
       }
 
       return hitShoal;
+    }
+
+    /**
+     * Evaluates shifting cannon & ballast hazard warnings, vessel collisions,
+     * anti-pinning fairness separation, and shoal deflections.
+     * @returns {Object | null}
+     */
+    _handleBallastHazards() {
+      const shipRadius = this.cfg.PLAY_AREA.SHIP_RADIUS;
+      const phys = this.cfg.BALLAST_PHYSICS;
+      let hitHazard = null;
+
+      for (const ballast of this.movableBallasts) {
+        const cx = ballast.x + ballast.w * 0.5;
+        const cy = ballast.y + ballast.h * 0.5;
+        const dist = Math.hypot(this.galleon.x - cx, this.galleon.y - cy);
+        const speed = Math.hypot(ballast.vx, ballast.vy);
+
+        ballast.isWarning =
+          speed >= phys.CANNON_SPEED_THRESHOLD || dist <= phys.WARNING_RADIUS;
+        ballast.isCollidingWithVessel = ballast.collidesWithCircle(this.galleon, shipRadius);
+
+        if (ballast.isCollidingWithVessel && !hitHazard) {
+          hitHazard = ballast;
+        }
+
+        // Cannon ballast colliding with a moving shoal gently reverses the shoal
+        for (const shoal of this.movingShoals) {
+          if (ballast._overlaps(shoal.getBounds())) {
+            const scx = shoal.x + shoal.w * 0.5;
+            shoal.dir = scx >= cx ? 1 : -1;
+          }
+        }
+      }
+
+      if (hitHazard) {
+        const bx = hitHazard.x + hitHazard.w * 0.5;
+        const by = hitHazard.y + hitHazard.h * 0.5;
+        const dx = this.galleon.x - bx;
+        const dy = this.galleon.y - by;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = dx / len;
+        const ny = dy / len;
+
+        // Anti-pinning fairness: push vessel out AND push cannon away if vessel is pinned near a wall
+        this.galleon.x += nx * 24;
+        this.galleon.y += ny * 24;
+        this.galleon._clampToPlayArea();
+        if (hitHazard.collidesWithCircle(this.galleon, shipRadius)) {
+          const pushDist = shipRadius + Math.max(hitHazard.w, hitHazard.h) * 0.5 + 8 - len;
+          const stepBack = Math.max(24, pushDist);
+          hitHazard.x -= nx * stepBack;
+          hitHazard.y -= ny * stepBack;
+          hitHazard._resolveAxisCollisions('x', []);
+          hitHazard._resolveAxisCollisions('y', []);
+        }
+
+        if (this._hazardGraceTimer <= 0 && this._hazardCooldown <= 0 && hitHazard.isHazardActive()) {
+          this.hazardHitCount += 1;
+          this._hazardCooldown = phys.HAZARD_COOLDOWN_SEC;
+          this.remainingTimeSec = Math.max(0, this.remainingTimeSec - phys.HAZARD_TIME_PENALTY_SEC);
+          this.galleon.speed *= 0.3;
+          this.sound.playLocked();
+          this._setFeedback(
+            `HAZARD! Struck shifting ${hitHazard.variant === 'cannon' ? 'cannon' : 'ballast'} (-${phys.HAZARD_TIME_PENALTY_SEC}s).`,
+            'bad',
+            { x: this.galleon.x, y: this.galleon.y, color: '#f28482' }
+          );
+        }
+      }
+
+      return hitHazard;
     }
 
     analyzeSafeRoutes() {
@@ -1170,6 +1256,9 @@
       } else if (this.state === PAUSED) {
         el.hudInstructions.textContent =
           'Voyage paused — click Resume, Restart (R), or press P / Esc to continue.';
+      } else if (this.movableBallasts.some((b) => b.isWarning && Math.hypot(this.galleon.x - (b.x + b.w * 0.5), this.galleon.y - (b.y + b.h * 0.5)) <= this.cfg.BALLAST_PHYSICS.WARNING_RADIUS)) {
+        el.hudInstructions.textContent =
+          'WARNING: Shifting cannon ballast nearby — steer clear of dashed trajectory arrows!';
       } else if (this.routeAnalysis && this.routeAnalysis.dangerNear) {
         el.hudInstructions.textContent =
           'DANGER: Moving shoal nearby! Steer into emerald safe-route segments.';
