@@ -470,7 +470,8 @@
       const projX = start.x + clampedT * dx;
       const projY = start.y + clampedT * dy;
       const distFromLane = Math.hypot(this.galleon.x - projX, this.galleon.y - projY);
-      const inLane = distFromLane <= this.cfg.SEXTANT_THRESHOLDS.LANE_HALF_WIDTH;
+      const laneHalfWidth = level.laneHalfWidth || this.cfg.SEXTANT_THRESHOLDS.LANE_HALF_WIDTH;
+      const inLane = distFromLane <= laneHalfWidth;
 
       const route = this.routeAnalysis || this.analyzeSafeRoutes();
       const shipColliding = this.movingShoals.some((s) =>
@@ -812,13 +813,20 @@
         label: `Horizon Mirror #${idx + 1}`
       }));
 
-      if (this.horizonMirrors.length >= 2) {
-        const c1 = GS.SextantSystem.getMirrorCenter(this.horizonMirrors[0]);
-        const c2 = GS.SextantSystem.getMirrorCenter(this.horizonMirrors[1]);
-        const ideal1 = GS.SextantSystem.computeIdealMirrorAngle(level.startPos, c1, c2);
-        const ideal2 = GS.SextantSystem.computeIdealMirrorAngle(c1, c2, level.waypoint);
-        this.horizonMirrors[0].angleRad = this._normalizeAngle(ideal1 - Math.PI / 6);
-        this.horizonMirrors[1].angleRad = this._normalizeAngle(ideal2 + Math.PI / 4);
+      // Offset initial angles cleanly across all N mirrors so every chamber starts uncalibrated.
+      for (let i = 0; i < this.horizonMirrors.length; i += 1) {
+        const fromPt =
+          i === 0
+            ? level.startPos
+            : GS.SextantSystem.getMirrorCenter(this.horizonMirrors[i - 1]);
+        const currPt = GS.SextantSystem.getMirrorCenter(this.horizonMirrors[i]);
+        const toPt =
+          i === this.horizonMirrors.length - 1
+            ? level.waypoint
+            : GS.SextantSystem.getMirrorCenter(this.horizonMirrors[i + 1]);
+        const ideal = GS.SextantSystem.computeIdealMirrorAngle(fromPt, currPt, toPt);
+        const offset = i % 2 === 0 ? -Math.PI / 6 : Math.PI / 4;
+        this.horizonMirrors[i].angleRad = this._normalizeAngle(ideal + offset);
       }
 
       const cannonSpecs = env.cannonBallasts || [];
@@ -1276,7 +1284,8 @@
       const level = this.getCurrentLevel();
       const start = level.startPos;
       const end = level.waypoint;
-      const steps = 8;
+      const steps = level.laneSampleSteps || 8;
+      const checkRadius = level.laneCheckRadius || 34;
       const segments = [];
       let hazardCount = 0;
 
@@ -1291,7 +1300,7 @@
 
         let blockedByShoal = false;
         for (const shoal of this.movingShoals) {
-          if (shoal.collidesWithCircle(mid, 34)) {
+          if (shoal.collidesWithCircle(mid, checkRadius)) {
             blockedByShoal = true;
             break;
           }
@@ -1327,6 +1336,7 @@
         galleon: this.galleon,
         waypoint: this.waypoint,
         startPos: level.startPos,
+        laneHalfWidth: level.laneHalfWidth || this.cfg.SEXTANT_THRESHOLDS.LANE_HALF_WIDTH,
         environment: renderEnv,
         movingShoals: this.movingShoals,
         sextantTrace: this.sextantTrace,
@@ -1365,7 +1375,9 @@
         const total = this.cfg.LEVELS.length;
         const prefix = level.isTutorial
           ? 'Tutorial Complete! You mastered horizon alignment & safe sea-lane charting. '
-          : `Level ${level.id} (${level.name}) charted! `;
+          : level.isMasterLevel
+            ? 'GALLEON MASTER CHALLENGE COMPLETE! Master Astrolabe unlocked! '
+            : `Level ${level.id} (${level.name}) charted! `;
         el.victorySummary.textContent =
           `${prefix}Actions: ${this.totalValidActions} · Time Left: ${this._formatTime(this.remainingTimeSec)} · Objectives: ${this.completedLevels.size}/${total}`;
         if (el.nextLevelBtn) {

@@ -92,7 +92,8 @@
       this._drawSafeSeaLane(
         scene.startPos,
         scene.waypoint,
-        Boolean(scene.sextantTrace && scene.sextantTrace.aligned)
+        Boolean(scene.sextantTrace && scene.sextantTrace.aligned),
+        scene.laneHalfWidth
       );
       GS.Sprites.drawSafeRouteIndicators(
         ctx,
@@ -574,10 +575,11 @@
       }
     }
 
-    _drawSafeSeaLane(startPos, waypoint, isUnlocked = false) {
+    _drawSafeSeaLane(startPos, waypoint, isUnlocked = false, halfWidthOverride = null) {
       if (!startPos || !waypoint) return;
       const { ctx } = this;
-      const laneWidth = this.cfg.SEXTANT_THRESHOLDS.LANE_HALF_WIDTH * 1.1;
+      const baseHalf = halfWidthOverride || this.cfg.SEXTANT_THRESHOLDS.LANE_HALF_WIDTH;
+      const laneWidth = baseHalf * 1.1;
 
       ctx.save();
       ctx.lineCap = 'round';
@@ -675,10 +677,11 @@
       }
     }
 
-    _drawSafeSeaLane(startPos, waypoint, isUnlocked = false) {
+    _drawSafeSeaLane(startPos, waypoint, isUnlocked = false, halfWidthOverride = null) {
       if (!startPos || !waypoint) return;
       const { ctx } = this;
-      const laneWidth = this.cfg.SEXTANT_THRESHOLDS.LANE_HALF_WIDTH * 1.1;
+      const baseHalf = halfWidthOverride || this.cfg.SEXTANT_THRESHOLDS.LANE_HALF_WIDTH;
+      const laneWidth = baseHalf * 1.1;
 
       ctx.save();
       ctx.lineCap = 'round';

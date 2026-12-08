@@ -155,41 +155,46 @@
       }),
       Object.freeze({
         id: 4,
-        name: 'Abyssal Hold',
-        subtitle: 'Recover the lost astrolabe in the deepest hull chamber.',
+        name: 'Galleon Master Challenge',
+        isMasterLevel: true,
+        subtitle: 'Align three horizon mirrors amid shifting gravity, rolling cannon ballast, and four shoals.',
         depthMeters: 98,
-        timeLimitSec: 135,
+        timeLimitSec: 95,
         cannonDifficulty: 1.45,
         mirrorHalfWidth: 17,
         targetHitRadius: 15,
+        laneHalfWidth: 72,
+        laneSampleSteps: 12,
+        laneCheckRadius: 40,
         initialGravity: 'UP',
-        currentAngleRad: -Math.PI / 2,
+        currentAngleRad: -Math.PI / 4,
         currentKnots: 24,
-        startPos: Object.freeze({ x: 640, y: 520 }),
-        waypoint: Object.freeze({ x: 640, y: 155, label: 'Zenith Lock' }),
+        startPos: Object.freeze({ x: 240, y: 515 }),
+        waypoint: Object.freeze({ x: 1030, y: 485, label: 'Master Astrolabe' }),
         environment: Object.freeze({
           brokenStructures: Object.freeze([
-            { x: 390, y: 520, w: 105, h: 100, variant: 'rib' },
-            { x: 790, y: 520, w: 105, h: 100, variant: 'rib' }
+            { x: 420, y: 525, w: 105, h: 95, variant: 'rib' },
+            { x: 760, y: 96, w: 110, h: 56, variant: 'beam' }
           ]),
           rigging: Object.freeze([
-            { x: 240, y: 86, height: 175, width: 34, kind: 'ratline' },
-            { x: 1000, y: 86, height: 175, width: 34, kind: 'ratline' }
+            { x: 205, y: 86, height: 175, width: 34, kind: 'ratline' },
+            { x: 1020, y: 86, height: 175, width: 34, kind: 'ratline' }
           ]),
           horizonMirrors: Object.freeze([
-            { x: 480, y: 325, w: 46, h: 36, angleRad: -0.45 },
-            { x: 754, y: 325, w: 46, h: 36, angleRad: 0.45 }
+            { x: 350, y: 215, w: 46, h: 36, angleRad: -0.45 },
+            { x: 615, y: 420, w: 46, h: 36, angleRad: 0.35 },
+            { x: 855, y: 205, w: 46, h: 36, angleRad: 0.45 }
           ]),
           cannonBallasts: Object.freeze([
-            { x: 230, y: 215, w: 68, h: 48, variant: 'cannon' },
-            { x: 515, y: 572, w: 66, h: 44, variant: 'ballast' },
-            { x: 700, y: 572, w: 66, h: 44, variant: 'ballast' }
+            { x: 220, y: 140, w: 68, h: 48, variant: 'cannon' },
+            { x: 510, y: 572, w: 66, h: 44, variant: 'ballast' },
+            { x: 735, y: 572, w: 66, h: 44, variant: 'ballast' }
           ]),
           movingShoals: Object.freeze([
-            { x: 460, y: 235, w: 116, h: 52, speed: 122, minX: 280, maxX: 900, pattern: 'horizontal', variant: 'fish' },
-            { x: 690, y: 385, w: 112, h: 50, speed: -134, minX: 280, maxX: 900, pattern: 'horizontal', variant: 'eel' },
-            { x: 350, y: 210, w: 80, h: 64, speed: 110, minY: 160, maxY: 495, pattern: 'vertical', variant: 'silt' },
-            { x: 640, y: 300, w: 94, h: 48, speed: 140, ampX: 165, ampY: 55, pattern: 'oscillate', variant: 'eel' }
+            { x: 460, y: 245, w: 116, h: 52, speed: 122, minX: 300, maxX: 880, pattern: 'horizontal', variant: 'fish' },
+            { x: 690, y: 385, w: 112, h: 50, speed: -134, minX: 300, maxX: 880, pattern: 'horizontal', variant: 'eel' },
+            { x: 485, y: 210, w: 80, h: 64, speed: 112, minY: 160, maxY: 495, pattern: 'vertical', variant: 'silt' },
+            { x: 640, y: 315, w: 94, h: 48, speed: 140, ampX: 165, ampY: 60, pattern: 'orbit', variant: 'eel' }
           ])
         }),
         unlockedByDefault: false
