@@ -62,54 +62,24 @@
     }
 
     /**
-     * Resolves circle-vs-AABB collisions against solid chamber obstacles so the vessel
-     * slides cleanly along boundaries instead of passing through them.
+     * Resolves circle-vs-AABB collisions against solid chamber obstacles and walls
+     * across multiple relaxation passes to prevent getting stuck.
      * @param {Array<{ x: number, y: number, w: number, h: number }>} solidBoxes
+     * @returns {{ collided: boolean, hitBoxes: Array<Object>, hitWalls: Array<string> }}
      */
     resolveSolidCollisions(solidBoxes) {
-      const r = this.playArea.SHIP_RADIUS;
-      for (const box of solidBoxes || []) {
-        const closestX = Math.max(box.x, Math.min(this.x, box.x + box.w));
-        const closestY = Math.max(box.y, Math.min(this.y, box.y + box.h));
-        let dx = this.x - closestX;
-        let dy = this.y - closestY;
-        let distSq = dx * dx + dy * dy;
-
-        if (distSq >= r * r) continue;
-
-        if (distSq < 1e-6) {
-          // Center inside box: push out along nearest edge
-          const leftPen = this.x - box.x;
-          const rightPen = box.x + box.w - this.x;
-          const topPen = this.y - box.y;
-          const bottomPen = box.y + box.h - this.y;
-          const minPen = Math.min(leftPen, rightPen, topPen, bottomPen);
-          if (minPen === leftPen) {
-            this.x = box.x - r;
-          } else if (minPen === rightPen) {
-            this.x = box.x + box.w + r;
-          } else if (minPen === topPen) {
-            this.y = box.y - r;
-          } else {
-            this.y = box.y + box.h + r;
-          }
-          this.speed *= 0.6;
-          continue;
-        }
-
-        const dist = Math.sqrt(distSq);
-        const nx = dx / dist;
-        const ny = dy / dist;
-        const overlap = r - dist;
-        this.x += nx * overlap;
-        this.y += ny * overlap;
-
-        const inwardDot = this.vx * nx + this.vy * ny;
-        if (inwardDot < 0) {
-          this.speed *= 0.72;
-        }
+      const res = GS.CollisionSystem.resolveCircleAgainstWorld(
+        this,
+        this.playArea.SHIP_RADIUS,
+        solidBoxes,
+        this.playArea
+      );
+      if (res.hitBoxes.length > 0) {
+        this.speed *= 0.65;
+      } else if (res.hitWalls.length > 0) {
+        this.speed *= 0.85;
       }
-      this._clampToPlayArea();
+      return res;
     }
 
     /**
@@ -142,27 +112,15 @@
     }
 
     _clampToPlayArea() {
-      const { LEFT, TOP, RIGHT, BOTTOM, SHIP_RADIUS } = this.playArea;
-      const minX = LEFT + SHIP_RADIUS;
-      const maxX = RIGHT - SHIP_RADIUS;
-      const minY = TOP + SHIP_RADIUS;
-      const maxY = BOTTOM - SHIP_RADIUS;
-
-      if (this.x < minX) {
-        this.x = minX;
-        this.speed *= 0.88;
-      } else if (this.x > maxX) {
-        this.x = maxX;
+      const res = GS.CollisionSystem.clampCircleToBounds(
+        this,
+        this.playArea.SHIP_RADIUS,
+        this.playArea
+      );
+      if (res.hit) {
         this.speed *= 0.88;
       }
-
-      if (this.y < minY) {
-        this.y = minY;
-        this.speed *= 0.88;
-      } else if (this.y > maxY) {
-        this.y = maxY;
-        this.speed *= 0.88;
-      }
+      return res;
     }
 
     _updateWake(dt, gravityAngle = Math.PI / 2) {
@@ -294,11 +252,7 @@
      * @returns {boolean}
      */
     collidesWithCircle(center, radius) {
-      const closestX = Math.max(this.x, Math.min(center.x, this.x + this.w));
-      const closestY = Math.max(this.y, Math.min(center.y, this.y + this.h));
-      const dx = center.x - closestX;
-      const dy = center.y - closestY;
-      return dx * dx + dy * dy <= radius * radius;
+      return GS.CollisionSystem.circleIntersectsAABB(center, radius, this);
     }
 
     /**
@@ -404,11 +358,7 @@
      * @returns {boolean}
      */
     collidesWithCircle(center, radius) {
-      const closestX = Math.max(this.x, Math.min(center.x, this.x + this.w));
-      const closestY = Math.max(this.y, Math.min(center.y, this.y + this.h));
-      const dx = center.x - closestX;
-      const dy = center.y - closestY;
-      return dx * dx + dy * dy <= radius * radius;
+      return GS.CollisionSystem.circleIntersectsAABB(center, radius, this);
     }
 
     getBounds() {
@@ -417,25 +367,7 @@
 
     _resolveAxisCollisions(axis, solidBoxes) {
       const rest = this.physics.RESTITUTION;
-      const area = this.playArea;
-
-      if (axis === 'x') {
-        if (this.x < area.LEFT) {
-          this.x = area.LEFT;
-          if (this.vx < 0) this.vx = -this.vx * rest;
-        } else if (this.x + this.w > area.RIGHT) {
-          this.x = area.RIGHT - this.w;
-          if (this.vx > 0) this.vx = -this.vx * rest;
-        }
-      } else {
-        if (this.y < area.TOP) {
-          this.y = area.TOP;
-          if (this.vy < 0) this.vy = -this.vy * rest;
-        } else if (this.y + this.h > area.BOTTOM) {
-          this.y = area.BOTTOM - this.h;
-          if (this.vy > 0) this.vy = -this.vy * rest;
-        }
-      }
+      GS.CollisionSystem.clampBoxToBounds(this, this.playArea, rest);
 
       for (const box of solidBoxes || []) {
         if (box === this || !this._overlaps(box)) continue;
@@ -466,15 +398,11 @@
           }
         }
       }
+      GS.CollisionSystem.clampBoxToBounds(this, this.playArea, rest);
     }
 
     _overlaps(box) {
-      return (
-        this.x < box.x + box.w &&
-        this.x + this.w > box.x &&
-        this.y < box.y + box.h &&
-        this.y + this.h > box.y
-      );
+      return GS.CollisionSystem.aabbIntersectsAABB(this, box);
     }
   }
 

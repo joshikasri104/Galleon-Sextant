@@ -39,6 +39,14 @@
       this.routeCharted = false;
       this.collisionCount = 0;
       this.hazardHitCount = 0;
+      this.collisionState = {
+        wallHits: 0,
+        solidHits: 0,
+        ballastHits: 0,
+        shoalHits: 0,
+        totalCollisions: 0,
+        lastEvent: 'None'
+      };
       this._collisionCooldown = 0;
       this._hazardCooldown = 0;
       this._hazardGraceTimer = 0;
@@ -723,6 +731,14 @@
       this.gravityShiftCount = 0;
       this.collisionCount = 0;
       this.hazardHitCount = 0;
+      this.collisionState = {
+        wallHits: 0,
+        solidHits: 0,
+        ballastHits: 0,
+        shoalHits: 0,
+        totalCollisions: 0,
+        lastEvent: 'None'
+      };
       this._collisionCooldown = 0;
       this._hazardCooldown = 0;
       this._hazardGraceTimer = this.cfg.BALLAST_PHYSICS.SPAWN_GRACE_SEC;
@@ -936,14 +952,8 @@
         sail: this.input.getSailAxis()
       };
       this.galleon.update(dt, controls, level.currentAngleRad, activeGravityAngle);
-      this._handleBallastHazards();
-      this.galleon.resolveSolidCollisions([
-        ...(env.brokenStructures || []),
-        ...this.fixedCannonBallasts,
-        ...this.movableBallasts
-      ]);
+      this._resolveAllCollisions(env);
       this._recomputeSextantAlignment();
-      this._handleShoalCollisions();
       this.routeAnalysis = this.analyzeSafeRoutes();
       this._updateChartingProgress();
 
@@ -974,6 +984,55 @@
       }
     }
 
+    /**
+     * Runs unified sprite-to-sprite, object-to-wall, cannon-ballast, and shoal collision checks
+     * consistently across every level.
+     * @param {Object} env
+     */
+    _resolveAllCollisions(env) {
+      const area = this.cfg.PLAY_AREA;
+      const rest = this.cfg.BALLAST_PHYSICS.RESTITUTION;
+
+      // 1. Pairwise Ballast <-> Ballast sprite-to-sprite separation
+      for (let i = 0; i < this.movableBallasts.length; i += 1) {
+        for (let j = i + 1; j < this.movableBallasts.length; j += 1) {
+          if (
+            GS.CollisionSystem.resolveMovablePair(
+              this.movableBallasts[i],
+              this.movableBallasts[j],
+              area,
+              rest
+            )
+          ) {
+            this.collisionState.lastEvent = 'ballast-pair';
+          }
+        }
+      }
+
+      // 2. Cannon Ballast hazards, shoal deflections & anti-pinning separation
+      this._handleBallastHazards();
+
+      // 3. Vessel <-> solid structures, cannons, ballasts & chamber walls (anti-stuck passes)
+      const solidRes = this.galleon.resolveSolidCollisions([
+        ...(env.brokenStructures || []),
+        ...this.fixedCannonBallasts,
+        ...this.movableBallasts
+      ]);
+      if (solidRes.hitBoxes.length > 0) {
+        this.collisionState.solidHits += 1;
+        this.collisionState.totalCollisions += 1;
+        this.collisionState.lastEvent = 'vessel-solid';
+      }
+      if (solidRes.hitWalls.length > 0) {
+        this.collisionState.wallHits += 1;
+        this.collisionState.totalCollisions += 1;
+        this.collisionState.lastEvent = `wall-${solidRes.hitWalls[0]}`;
+      }
+
+      // 4. Vessel <-> Moving Shoals dangerous interactions
+      this._handleShoalCollisions();
+    }
+
     _handleShoalCollisions() {
       const shipRadius = this.cfg.PLAY_AREA.SHIP_RADIUS;
       let hitShoal = null;
@@ -991,6 +1050,9 @@
 
       if (hitShoal && this._collisionCooldown <= 0) {
         this.collisionCount += 1;
+        this.collisionState.shoalHits += 1;
+        this.collisionState.totalCollisions += 1;
+        this.collisionState.lastEvent = 'vessel-shoal';
         this._collisionCooldown = 0.75;
         this.remainingTimeSec = Math.max(0, this.remainingTimeSec - 3);
 
@@ -1040,11 +1102,22 @@
           hitHazard = ballast;
         }
 
-        // Cannon ballast colliding with a moving shoal gently reverses the shoal
+        // Cannon ballast colliding with a moving shoal separates and reverses the shoal
         for (const shoal of this.movingShoals) {
-          if (ballast._overlaps(shoal.getBounds())) {
+          if (GS.CollisionSystem.aabbIntersectsAABB(ballast, shoal)) {
             const scx = shoal.x + shoal.w * 0.5;
-            shoal.dir = scx >= cx ? 1 : -1;
+            const scy = shoal.y + shoal.h * 0.5;
+            const overlapX = Math.min(ballast.x + ballast.w, shoal.x + shoal.w) - Math.max(ballast.x, shoal.x);
+            const overlapY = Math.min(ballast.y + ballast.h, shoal.y + shoal.h) - Math.max(ballast.y, shoal.y);
+            if (overlapX <= overlapY) {
+              shoal.dir = scx >= cx ? 1 : -1;
+              shoal.x += shoal.dir * (overlapX + 2);
+            } else {
+              shoal.dir = scy >= cy ? 1 : -1;
+              shoal.y += shoal.dir * (overlapY + 2);
+            }
+            GS.CollisionSystem.clampBoxToBounds(shoal, this.cfg.PLAY_AREA, 0);
+            this.collisionState.lastEvent = 'ballast-shoal';
           }
         }
       }
@@ -1073,6 +1146,9 @@
 
         if (this._hazardGraceTimer <= 0 && this._hazardCooldown <= 0 && hitHazard.isHazardActive()) {
           this.hazardHitCount += 1;
+          this.collisionState.ballastHits += 1;
+          this.collisionState.totalCollisions += 1;
+          this.collisionState.lastEvent = 'vessel-ballast';
           this._hazardCooldown = phys.HAZARD_COOLDOWN_SEC;
           this.remainingTimeSec = Math.max(0, this.remainingTimeSec - phys.HAZARD_TIME_PENALTY_SEC);
           this.galleon.speed *= 0.3;
