@@ -429,54 +429,146 @@
     },
 
     /**
-     * Draws an animated moving fish/silt shoal within its bounding envelope.
+     * Draws an animated moving shoal sprite (fish, eel, or silt) with danger indicator ring.
      * @param {CanvasRenderingContext2D} ctx
-     * @param {{ x: number, y: number, w: number, h: number, dir: number, phase: number }} shoal
+     * @param {{ x: number, y: number, w: number, h: number, dir: number, phase: number, variant?: string, isDangerNear?: boolean }} shoal
      * @param {number} elapsedTime
      */
     drawMovingShoal(ctx, shoal, elapsedTime) {
       const cx = shoal.x + shoal.w * 0.5;
       const cy = shoal.y + shoal.h * 0.5;
+      const variant = shoal.variant || 'fish';
+      const danger = Boolean(shoal.isDangerNear);
 
       ctx.save();
-      // Soft translucent boundary silhouette for clear visual readability
-      ctx.fillStyle = 'rgba(116, 212, 232, 0.08)';
-      ctx.strokeStyle = 'rgba(143, 224, 240, 0.35)';
-      ctx.lineWidth = 1.25;
+      // Danger boundary envelope (escalates when vessel is near)
+      ctx.fillStyle = danger
+        ? 'rgba(242, 132, 130, 0.16)'
+        : variant === 'silt'
+          ? 'rgba(184, 146, 82, 0.14)'
+          : 'rgba(116, 212, 232, 0.09)';
+      ctx.strokeStyle = danger
+        ? 'rgba(242, 132, 130, 0.88)'
+        : 'rgba(242, 160, 110, 0.42)';
+      ctx.lineWidth = danger ? 2 : 1.3;
       ctx.beginPath();
       ctx.ellipse(cx, cy, shoal.w * 0.5, shoal.h * 0.5, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      // Individual schooling fish inside the shoal
-      const offsets = [
-        [-0.26, -0.18],
-        [0.05, -0.24],
-        [0.24, -0.05],
-        [-0.14, 0.14],
-        [0.16, 0.2],
-        [-0.02, 0.01]
-      ];
-      for (let i = 0; i < offsets.length; i += 1) {
-        const [ox, oy] = offsets[i];
-        const bob = Math.sin(elapsedTime * 3.5 + shoal.phase + i) * 3;
-        const fx = cx + ox * shoal.w;
-        const fy = cy + oy * shoal.h + bob;
+      if (variant === 'silt') {
+        // Dense swirling silt & debris bank
+        for (let i = 0; i < 8; i += 1) {
+          const angle = elapsedTime * 1.6 + i * 0.78 + shoal.phase;
+          const sx = cx + Math.cos(angle) * (shoal.w * 0.24);
+          const sy = cy + Math.sin(angle * 1.3) * (shoal.h * 0.24);
+          ctx.fillStyle = 'rgba(196, 162, 108, 0.62)';
+          ctx.beginPath();
+          ctx.arc(sx, sy, 4 + (i % 3) * 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (variant === 'eel') {
+        // Sinuous deep-sea eels patrolling in formation
+        for (let row = -1; row <= 1; row += 1) {
+          const ey = cy + row * (shoal.h * 0.24);
+          const wave = Math.sin(elapsedTime * 5 + row + shoal.phase) * 4;
+          ctx.save();
+          ctx.translate(cx, ey);
+          ctx.scale(shoal.dir, 1);
+          ctx.strokeStyle = '#f4c868';
+          ctx.lineWidth = 3.2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-shoal.w * 0.28, wave);
+          ctx.quadraticCurveTo(0, -wave, shoal.w * 0.28, wave * 0.5);
+          ctx.stroke();
+          ctx.restore();
+        }
+      } else {
+        // Individual schooling fish inside the shoal
+        const offsets = [
+          [-0.26, -0.18],
+          [0.05, -0.24],
+          [0.24, -0.05],
+          [-0.14, 0.14],
+          [0.16, 0.2],
+          [-0.02, 0.01]
+        ];
+        for (let i = 0; i < offsets.length; i += 1) {
+          const [ox, oy] = offsets[i];
+          const bob = Math.sin(elapsedTime * 3.5 + shoal.phase + i) * 3;
+          const fx = cx + ox * shoal.w;
+          const fy = cy + oy * shoal.h + bob;
 
+          ctx.save();
+          ctx.translate(fx, fy);
+          ctx.scale(shoal.dir, 1);
+          ctx.fillStyle = 'rgba(162, 232, 248, 0.78)';
+          ctx.strokeStyle = 'rgba(12, 48, 68, 0.75)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 7, 3.2, 0, 0, Math.PI * 2);
+          ctx.moveTo(-6, 0);
+          ctx.lineTo(-11, -3.5);
+          ctx.lineTo(-11, 3.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      if (danger) {
+        ctx.fillStyle = '#f28482';
+        ctx.font = '700 9.5px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('DANGER', cx, shoal.y - 6);
+      }
+
+      ctx.restore();
+    },
+
+    /**
+     * Draws safe-route emerald chevrons and shoal-crossing hazard diamonds along the sea-lane.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {{ segments: Array<Object> }} routeAnalysis
+     * @param {boolean} laneUnlocked
+     */
+    drawSafeRouteIndicators(ctx, routeAnalysis, laneUnlocked) {
+      if (!routeAnalysis || !routeAnalysis.segments) return;
+      ctx.save();
+
+      for (const seg of routeAnalysis.segments) {
+        const angle = Math.atan2(seg.y2 - seg.y1, seg.x2 - seg.x1);
         ctx.save();
-        ctx.translate(fx, fy);
-        ctx.scale(shoal.dir, 1);
-        ctx.fillStyle = 'rgba(162, 232, 248, 0.78)';
-        ctx.strokeStyle = 'rgba(12, 48, 68, 0.75)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 7, 3.2, 0, 0, Math.PI * 2);
-        ctx.moveTo(-6, 0);
-        ctx.lineTo(-11, -3.5);
-        ctx.lineTo(-11, 3.5);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
+        ctx.translate(seg.midX, seg.midY);
+
+        if (seg.safe) {
+          ctx.rotate(angle);
+          ctx.strokeStyle = laneUnlocked
+            ? 'rgba(125, 232, 178, 0.85)'
+            : 'rgba(125, 232, 178, 0.35)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(-5, -5);
+          ctx.lineTo(3, 0);
+          ctx.lineTo(-5, 5);
+          ctx.stroke();
+        } else {
+          // Hazard diamond where a moving shoal blocks the sea-lane
+          ctx.fillStyle = 'rgba(242, 132, 130, 0.3)';
+          ctx.strokeStyle = '#f28482';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(0, -8);
+          ctx.lineTo(8, 0);
+          ctx.lineTo(0, 8);
+          ctx.lineTo(-8, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+
         ctx.restore();
       }
 

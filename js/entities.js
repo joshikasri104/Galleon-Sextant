@@ -168,7 +168,7 @@
   }
 
   /**
-   * Animated patrol shoal moving horizontally between defined chamber bounds.
+   * Animated patrol shoal supporting horizontal, vertical, and oscillating movement patterns.
    */
   class MovingShoal {
     constructor(spec) {
@@ -176,18 +176,50 @@
       this.y = spec.y;
       this.w = spec.w;
       this.h = spec.h;
+      this.anchorX = spec.x;
+      this.anchorY = spec.y;
       this.speed = Math.abs(spec.speed);
       this.dir = spec.speed >= 0 ? 1 : -1;
-      this.minX = spec.minX;
-      this.maxX = spec.maxX;
-      this.phase = Math.random() * Math.PI * 2;
+      this.pattern = spec.pattern || 'horizontal';
+      this.variant = spec.variant || 'fish';
+      this.minX = typeof spec.minX === 'number' ? spec.minX : 120;
+      this.maxX = typeof spec.maxX === 'number' ? spec.maxX : 1160;
+      this.minY = typeof spec.minY === 'number' ? spec.minY : 110;
+      this.maxY = typeof spec.maxY === 'number' ? spec.maxY : 590;
+      this.ampX = typeof spec.ampX === 'number' ? spec.ampX : 90;
+      this.ampY = typeof spec.ampY === 'number' ? spec.ampY : 55;
+      this.phase = 0;
+      this.isDangerNear = false;
     }
 
     /**
-     * Advances horizontal patrol movement and reverses cleanly at bounds.
+     * Continuously updates shoal position according to its assigned movement pattern.
      * @param {number} dt
      */
     update(dt) {
+      if (this.pattern === 'vertical') {
+        this.y += this.speed * this.dir * dt;
+        if (this.y <= this.minY) {
+          this.y = this.minY;
+          this.dir = 1;
+        } else if (this.y + this.h >= this.maxY) {
+          this.y = this.maxY - this.h;
+          this.dir = -1;
+        }
+        return;
+      }
+
+      if (this.pattern === 'oscillate') {
+        const angularRate = this.speed / Math.max(40, this.ampX);
+        const prevX = this.x;
+        this.phase += angularRate * dt;
+        this.x = this.anchorX + Math.sin(this.phase) * this.ampX;
+        this.y = this.anchorY + Math.sin(this.phase * 2) * this.ampY * 0.65;
+        this.dir = this.x >= prevX ? 1 : -1;
+        return;
+      }
+
+      // Default horizontal patrol
       this.x += this.speed * this.dir * dt;
       if (this.x <= this.minX) {
         this.x = this.minX;
@@ -196,6 +228,20 @@
         this.x = this.maxX - this.w;
         this.dir = -1;
       }
+    }
+
+    /**
+     * Checks circle-vs-AABB overlap against a circular object (e.g. vessel or mirror/target).
+     * @param {{ x: number, y: number }} center
+     * @param {number} radius
+     * @returns {boolean}
+     */
+    collidesWithCircle(center, radius) {
+      const closestX = Math.max(this.x, Math.min(center.x, this.x + this.w));
+      const closestY = Math.max(this.y, Math.min(center.y, this.y + this.h));
+      const dx = center.x - closestX;
+      const dy = center.y - closestY;
+      return dx * dx + dy * dy <= radius * radius;
     }
 
     /**

@@ -24,6 +24,9 @@
       this.horizonMirrors = [];
       this.movingShoals = [];
       this.sextantTrace = null;
+      this.routeAnalysis = null;
+      this.collisionCount = 0;
+      this._collisionCooldown = 0;
       this.selectedObject = null;
       this.hoveredObject = null;
       this.feedback = { text: 'Ready to dive.', tone: 'neutral', ripple: null };
@@ -507,10 +510,13 @@
       this.hoveredObject = null;
       this._draggingMirror = null;
       this.actionCount = 0;
+      this.collisionCount = 0;
+      this._collisionCooldown = 0;
       this.remainingTimeSec = level.timeLimitSec;
       const idx = this.cfg.GRAVITY_DIRECTIONS.findIndex((g) => g.id === level.initialGravity);
       this.gravityIndex = idx >= 0 ? idx : 0;
       this._recomputeSextantAlignment();
+      this.routeAnalysis = this.analyzeSafeRoutes();
     }
 
     _bindEvents() {
@@ -649,6 +655,9 @@
       }
 
       this.remainingTimeSec = Math.max(0, this.remainingTimeSec - dt);
+      if (this._collisionCooldown > 0) {
+        this._collisionCooldown = Math.max(0, this._collisionCooldown - dt);
+      }
       for (const shoal of this.movingShoals) {
         shoal.update(dt);
       }
@@ -657,7 +666,100 @@
         sail: this.input.getSailAxis()
       };
       this.galleon.update(dt, controls, level.currentAngleRad, this.getGravityState().angleRad);
+      this._handleShoalCollisions();
+      this.routeAnalysis = this.analyzeSafeRoutes();
       this._syncHud();
+    }
+
+    /**
+     * Evaluates collisions between the exploration vessel and moving shoals.
+     * @returns {Object | null}
+     */
+    _handleShoalCollisions() {
+      const shipRadius = this.cfg.PLAY_AREA.SHIP_RADIUS;
+      let hitShoal = null;
+
+      for (const shoal of this.movingShoals) {
+        const cx = shoal.x + shoal.w * 0.5;
+        const cy = shoal.y + shoal.h * 0.5;
+        const dist = Math.hypot(this.galleon.x - cx, this.galleon.y - cy);
+        shoal.isDangerNear = dist <= Math.max(shoal.w, shoal.h) * 0.5 + 56;
+
+        if (!hitShoal && shoal.collidesWithCircle(this.galleon, shipRadius)) {
+          hitShoal = shoal;
+        }
+      }
+
+      if (hitShoal && this._collisionCooldown <= 0) {
+        this.collisionCount += 1;
+        this._collisionCooldown = 0.75;
+        this.remainingTimeSec = Math.max(0, this.remainingTimeSec - 3);
+
+        const sx = hitShoal.x + hitShoal.w * 0.5;
+        const sy = hitShoal.y + hitShoal.h * 0.5;
+        const dx = this.galleon.x - sx;
+        const dy = this.galleon.y - sy;
+        const len = Math.hypot(dx, dy) || 1;
+
+        this.galleon.x += (dx / len) * 28;
+        this.galleon.y += (dy / len) * 28;
+        this.galleon.speed *= 0.35;
+        this.galleon._clampToPlayArea();
+
+        this.sound.playLocked();
+        this._setFeedback(
+          'COLLISION! Struck a moving shoal (-3s). Follow emerald safe route markers.',
+          'bad',
+          { x: this.galleon.x, y: this.galleon.y, color: '#f28482' }
+        );
+      }
+
+      return hitShoal;
+    }
+
+    /**
+     * Identifies safe sea-lane route segments between moving shoals and marks hazard crossings.
+     * @returns {{ segments: Array<Object>, dangerNear: boolean, hazardCount: number }}
+     */
+    analyzeSafeRoutes() {
+      const level = this.getCurrentLevel();
+      const start = level.startPos;
+      const end = level.waypoint;
+      const steps = 8;
+      const segments = [];
+      let hazardCount = 0;
+
+      for (let i = 0; i < steps; i += 1) {
+        const t0 = i / steps;
+        const t1 = (i + 1) / steps;
+        const x1 = start.x + (end.x - start.x) * t0;
+        const y1 = start.y + (end.y - start.y) * t0;
+        const x2 = start.x + (end.x - start.x) * t1;
+        const y2 = start.y + (end.y - start.y) * t1;
+        const mid = { x: (x1 + x2) * 0.5, y: (y1 + y2) * 0.5 };
+
+        let blockedByShoal = false;
+        for (const shoal of this.movingShoals) {
+          if (shoal.collidesWithCircle(mid, 34)) {
+            blockedByShoal = true;
+            break;
+          }
+        }
+        if (blockedByShoal) hazardCount += 1;
+
+        segments.push({
+          x1,
+          y1,
+          x2,
+          y2,
+          midX: mid.x,
+          midY: mid.y,
+          safe: !blockedByShoal
+        });
+      }
+
+      const dangerNear = this.movingShoals.some((s) => s.isDangerNear);
+      return { segments, dangerNear, hazardCount };
     }
 
     _render() {
@@ -675,6 +777,7 @@
         environment: renderEnv,
         movingShoals: this.movingShoals,
         sextantTrace: this.sextantTrace,
+        routeAnalysis: this.routeAnalysis,
         selectedObject: this.selectedObject,
         hoveredObject: this.hoveredObject,
         feedbackRipple: this.feedback.ripple,
@@ -752,12 +855,15 @@
       } else if (this.state === PAUSED) {
         el.hudInstructions.textContent =
           'Voyage paused — click Resume, Restart (R), or press P / Esc to continue.';
+      } else if (this.routeAnalysis && this.routeAnalysis.dangerNear) {
+        el.hudInstructions.textContent =
+          'DANGER: Moving shoal nearby! Steer into emerald safe-route segments.';
       } else if (!alignment.opticalAligned) {
         el.hudInstructions.textContent =
           'Rotate Horizon Mirrors (Click/Drag or Q/E) until the sighting beam locks onto the Sextant.';
       } else if (alignment.statusClass === 'aligned') {
         el.hudInstructions.textContent =
-          `Sextant ALIGNED & Safe Sea-Lane ACTIVE — pilot along the lane to ${level.waypoint.label}!`;
+          `Sextant ALIGNED & Safe Sea-Lane ACTIVE — follow safe route chevrons to ${level.waypoint.label}!`;
       } else {
         el.hudInstructions.textContent =
           `Optical Lock achieved! Steer toward ${level.waypoint.label} along the Safe Sea-Lane.`;

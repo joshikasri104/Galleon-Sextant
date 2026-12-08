@@ -93,6 +93,11 @@
         scene.waypoint,
         Boolean(scene.sextantTrace && scene.sextantTrace.aligned)
       );
+      GS.Sprites.drawSafeRouteIndicators(
+        ctx,
+        scene.routeAnalysis,
+        Boolean(scene.sextantTrace && scene.sextantTrace.aligned)
+      );
       GS.Sprites.drawSextantBeam(
         ctx,
         scene.startPos,

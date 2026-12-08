@@ -60,7 +60,8 @@
             { x: 950, y: 578, w: 62, h: 42, variant: 'ballast' }
           ]),
           movingShoals: Object.freeze([
-            { x: 460, y: 330, w: 108, h: 52, speed: 68, minX: 360, maxX: 740 }
+            { x: 420, y: 315, w: 108, h: 52, speed: 62, minX: 330, maxX: 740, pattern: 'horizontal', variant: 'fish' },
+            { x: 640, y: 215, w: 72, h: 74, speed: 52, minY: 165, maxY: 495, pattern: 'vertical', variant: 'silt' }
           ])
         }),
         unlockedByDefault: true
@@ -95,8 +96,9 @@
             { x: 830, y: 576, w: 66, h: 44, variant: 'ballast' }
           ]),
           movingShoals: Object.freeze([
-            { x: 380, y: 270, w: 112, h: 54, speed: 84, minX: 300, maxX: 820 },
-            { x: 640, y: 420, w: 96, h: 46, speed: -72, minX: 430, maxX: 880 }
+            { x: 360, y: 255, w: 112, h: 52, speed: 84, minX: 300, maxX: 820, pattern: 'horizontal', variant: 'fish' },
+            { x: 640, y: 410, w: 98, h: 48, speed: -96, minX: 430, maxX: 880, pattern: 'horizontal', variant: 'eel' },
+            { x: 540, y: 240, w: 78, h: 68, speed: 68, minY: 165, maxY: 475, pattern: 'vertical', variant: 'silt' }
           ])
         }),
         unlockedByDefault: true
@@ -131,7 +133,9 @@
             { x: 780, y: 576, w: 64, h: 44, variant: 'ballast' }
           ]),
           movingShoals: Object.freeze([
-            { x: 450, y: 390, w: 114, h: 52, speed: 94, minX: 290, maxX: 860 }
+            { x: 440, y: 390, w: 114, h: 52, speed: 108, minX: 290, maxX: 860, pattern: 'horizontal', variant: 'fish' },
+            { x: 585, y: 220, w: 84, h: 68, speed: 118, minY: 165, maxY: 495, pattern: 'vertical', variant: 'eel' },
+            { x: 720, y: 350, w: 96, h: 52, speed: 92, ampX: 110, ampY: 65, pattern: 'oscillate', variant: 'silt' }
           ])
         }),
         unlockedByDefault: false
@@ -165,8 +169,10 @@
             { x: 700, y: 576, w: 66, h: 44, variant: 'ballast' }
           ]),
           movingShoals: Object.freeze([
-            { x: 460, y: 245, w: 116, h: 54, speed: 104, minX: 300, maxX: 880 },
-            { x: 690, y: 400, w: 112, h: 52, speed: -96, minX: 300, maxX: 880 }
+            { x: 460, y: 235, w: 116, h: 52, speed: 122, minX: 280, maxX: 900, pattern: 'horizontal', variant: 'fish' },
+            { x: 690, y: 385, w: 112, h: 50, speed: -134, minX: 280, maxX: 900, pattern: 'horizontal', variant: 'eel' },
+            { x: 350, y: 210, w: 80, h: 64, speed: 110, minY: 160, maxY: 495, pattern: 'vertical', variant: 'silt' },
+            { x: 640, y: 300, w: 94, h: 48, speed: 140, ampX: 165, ampY: 55, pattern: 'oscillate', variant: 'eel' }
           ])
         }),
         unlockedByDefault: false
