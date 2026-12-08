@@ -1,0 +1,211 @@
+:root {
+  --bg-deep: #06101c;
+  --bg-panel: rgba(10, 24, 42, 0.9);
+  --border-brass: #b89242;
+  --accent-gold: #e6c26e;
+  --text-parchment: #f3ead3;
+  --text-muted: #9eb3c8;
+  --ocean-frame: #0c2238;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(circle at 50% 25%, #0f2942 0%, var(--bg-deep) 75%);
+  color: var(--text-parchment);
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  overflow: hidden;
+}
+
+#app-shell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  width: 100%;
+  height: 100%;
+  padding: 1rem;
+}
+
+#hud-bar {
+  width: min(100%, 1280px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  padding: 0.65rem 1rem;
+  background: var(--bg-panel);
+  border: 1px solid rgba(184, 146, 66, 0.45);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.hud-brand {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+
+.hud-code {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--accent-gold);
+  border: 1px solid rgba(230, 194, 110, 0.45);
+  border-radius: 4px;
+  padding: 0.12rem 0.4rem;
+}
+
+.hud-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.hud-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+}
+
+.hud-metric {
+  display: flex;
+  flex-direction: column;
+  min-width: 72px;
+}
+
+.metric-label {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.metric-value {
+  font-size: 0.95rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-parchment);
+}
+
+#stage-wrapper {
+  position: relative;
+  width: min(100%, 1280px);
+  aspect-ratio: 16 / 9;
+  max-height: calc(100vh - 110px);
+  background: var(--ocean-frame);
+  border: 2px solid rgba(184, 146, 66, 0.55);
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: rgba(5, 14, 26, 0.72);
+  backdrop-filter: blur(4px);
+}
+
+.overlay.visible {
+  display: flex;
+}
+
+.overlay-card {
+  max-width: 440px;
+  width: 100%;
+  padding: 1.75rem 2rem;
+  background: rgba(11, 25, 44, 0.95);
+  border: 1px solid var(--border-brass);
+  border-radius: 10px;
+  text-align: center;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+}
+
+.overlay-kicker {
+  margin: 0 0 0.35rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent-gold);
+}
+
+.overlay-card h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.7rem;
+  font-weight: 700;
+}
+
+.overlay-subtitle {
+  margin: 0 0 1.15rem;
+  font-size: 0.94rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.controls-list {
+  margin: 0 0 1.4rem;
+  padding: 0.85rem 1rem;
+  list-style: none;
+  text-align: left;
+  font-size: 0.86rem;
+  line-height: 1.75;
+  background: rgba(6, 16, 28, 0.65);
+  border: 1px solid rgba(158, 179, 200, 0.2);
+  border-radius: 6px;
+}
+
+kbd {
+  display: inline-block;
+  padding: 0.05rem 0.38rem;
+  font-size: 0.78rem;
+  font-family: inherit;
+  color: var(--accent-gold);
+  background: rgba(230, 194, 110, 0.12);
+  border: 1px solid rgba(230, 194, 110, 0.4);
+  border-radius: 4px;
+}
+
+.primary-btn {
+  cursor: pointer;
+  padding: 0.68rem 1.8rem;
+  font-size: 0.96rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #0b1626;
+  background: linear-gradient(180deg, #f0cf7b 0%, #c89d43 100%);
+  border: 1px solid #f7df9d;
+  border-radius: 6px;
+  transition: transform 120ms ease, filter 120ms ease;
+}
+
+.primary-btn:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.primary-btn:active {
+  transform: translateY(0);
+}

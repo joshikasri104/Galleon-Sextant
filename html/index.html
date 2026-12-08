@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>G0879: Galleon Sextant</title>
+  <link rel="stylesheet" href="../css/styles.css">
+  <script src="../js/config.js" defer></script>
+  <script src="../js/input.js" defer></script>
+  <script src="../js/entities.js" defer></script>
+  <script src="../js/renderer.js" defer></script>
+  <script src="../js/game.js" defer></script>
+  <script src="../js/main.js" defer></script>
+</head>
+<body>
+  <main id="app-shell">
+    <header id="hud-bar" aria-label="Ship telemetry">
+      <div class="hud-brand">
+        <span class="hud-code">G0879</span>
+        <h1 class="hud-title">Galleon Sextant</h1>
+      </div>
+      <div class="hud-metrics">
+        <div class="hud-metric">
+          <span class="metric-label">Heading</span>
+          <span id="hud-heading" class="metric-value">000°</span>
+        </div>
+        <div class="hud-metric">
+          <span class="metric-label">Speed</span>
+          <span id="hud-speed" class="metric-value">0.0 kn</span>
+        </div>
+        <div class="hud-metric">
+          <span class="metric-label">Wind</span>
+          <span id="hud-wind" class="metric-value">045° · 12 kn</span>
+        </div>
+        <div class="hud-metric">
+          <span class="metric-label">State</span>
+          <span id="hud-state" class="metric-value">TITLE</span>
+        </div>
+      </div>
+    </header>
+
+    <section id="stage-wrapper" aria-label="Game viewport">
+      <canvas id="game-canvas" width="1280" height="720">
+        Your browser does not support HTML5 Canvas.
+      </canvas>
+
+      <div id="overlay-screen" class="overlay visible" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+        <div class="overlay-card">
+          <p class="overlay-kicker">G0879 · Celestial Navigation</p>
+          <h2 id="overlay-title">Galleon Sextant</h2>
+          <p id="overlay-subtitle" class="overlay-subtitle">
+            Chart the open sea using helm controls and your brass sextant.
+          </p>
+          <ul class="controls-list">
+            <li><kbd>W</kbd> / <kbd>↑</kbd> Unfurl sails (accelerate)</li>
+            <li><kbd>S</kbd> / <kbd>↓</kbd> Reef sails (slow down)</li>
+            <li><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd> Helm port &amp; starboard</li>
+            <li><kbd>P</kbd> or <kbd>Esc</kbd> Pause / Resume</li>
+          </ul>
+          <button id="start-btn" type="button" class="primary-btn">Set Sail</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
