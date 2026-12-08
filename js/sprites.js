@@ -8,6 +8,8 @@
    * All sprites use consistent dark-ink outlines, brass accents, and clear geometric bounds.
    */
   const Sprites = {
+    _cachedDeckGrad: null,
+
     /**
      * Draws the wooden ship deck floorboards with plank seams, brass nails, and moss accents.
      * @param {CanvasRenderingContext2D} ctx
@@ -18,10 +20,13 @@
       const { x, y, w, h } = bounds;
       ctx.save();
 
-      const grad = ctx.createLinearGradient(x, y, x, y + h);
-      grad.addColorStop(0, colors.WOOD_PLANK);
-      grad.addColorStop(1, colors.WOOD_DARK);
-      ctx.fillStyle = grad;
+      if (!this._cachedDeckGrad) {
+        const grad = ctx.createLinearGradient(x, y, x, y + h);
+        grad.addColorStop(0, colors.WOOD_PLANK);
+        grad.addColorStop(1, colors.WOOD_DARK);
+        this._cachedDeckGrad = grad;
+      }
+      ctx.fillStyle = this._cachedDeckGrad;
       ctx.fillRect(x, y, w, h);
 
       // Top deck bevel highlight
@@ -306,10 +311,13 @@
 
       // Brass swivel mirror plate
       ctx.rotate(angle);
-      ctx.fillStyle = `rgba(176, 236, 255, ${glint.toFixed(2)})`;
+      ctx.save();
+      ctx.globalAlpha = glint;
+      ctx.fillStyle = '#b0ecff';
+      ctx.fillRect(-18, -5, 36, 10);
+      ctx.restore();
       ctx.strokeStyle = mirrorState && mirrorState.aligned ? '#7de8b2' : colors.BEACON_GOLD;
       ctx.lineWidth = 3;
-      ctx.fillRect(-18, -5, 36, 10);
       ctx.strokeRect(-18, -5, 36, 10);
 
       // Specular glass highlight line

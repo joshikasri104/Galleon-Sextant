@@ -3,6 +3,12 @@
 
   const GS = (global.GalleonSextant = global.GalleonSextant || {});
 
+  const NO_WORLD_COLLISION = Object.freeze({
+    collided: false,
+    hitBoxes: Object.freeze([]),
+    hitWalls: Object.freeze([])
+  });
+
   /**
    * Unified 2D collision detection and anti-stuck resolution utilities.
    */
@@ -114,16 +120,32 @@
      * @returns {{ collided: boolean, hitBoxes: Array<Object>, hitWalls: Array<string> }}
      */
     resolveCircleAgainstWorld(circle, radius, solidBoxes, area) {
-      const hitBoxes = [];
-      const hitWallsSet = new Set();
+      let hitBoxes = null;
+      let hitWalls = null;
+      const boxes = solidBoxes || [];
+      const minX = area.LEFT + radius;
+      const maxX = area.RIGHT - radius;
+      const minY = area.TOP + radius;
+      const maxY = area.BOTTOM - radius;
 
       for (let pass = 0; pass < this.RELAXATION_PASSES; pass += 1) {
         let movedThisPass = false;
 
-        for (const box of solidBoxes || []) {
+        for (let i = 0; i < boxes.length; i += 1) {
+          const box = boxes[i];
+          // Fast broad-phase AABB reject before exact closest-point distance
+          if (
+            circle.x + radius <= box.x ||
+            circle.x - radius >= box.x + box.w ||
+            circle.y + radius <= box.y ||
+            circle.y - radius >= box.y + box.h
+          ) {
+            continue;
+          }
           if (!this.circleIntersectsAABB(circle, radius, box)) continue;
           movedThisPass = true;
-          if (!hitBoxes.includes(box)) hitBoxes.push(box);
+          if (!hitBoxes) hitBoxes = [box];
+          else if (!hitBoxes.includes(box)) hitBoxes.push(box);
 
           const closestX = Math.max(box.x, Math.min(circle.x, box.x + box.w));
           const closestY = Math.max(box.y, Math.min(circle.y, box.y + box.h));
@@ -139,10 +161,10 @@
               { x: circle.x, y: box.y + box.h + radius + this.SKIN_BUFFER, pen: box.y + box.h - circle.y }
             ].filter(
               (c) =>
-                c.x >= area.LEFT + radius &&
-                c.x <= area.RIGHT - radius &&
-                c.y >= area.TOP + radius &&
-                c.y <= area.BOTTOM - radius
+                c.x >= minX &&
+                c.x <= maxX &&
+                c.y >= minY &&
+                c.y <= maxY
             );
 
             candidates.sort((p, q) => p.pen - q.pen);
@@ -162,20 +184,47 @@
           }
         }
 
-        const wallRes = this.clampCircleToBounds(circle, radius, area);
-        for (const w of wallRes.walls) hitWallsSet.add(w);
-        if (!movedThisPass && !wallRes.hit) break;
+        let wallHitThisPass = false;
+        if (circle.x < minX) {
+          circle.x = minX;
+          wallHitThisPass = true;
+          if (!hitWalls) hitWalls = ['LEFT'];
+          else if (!hitWalls.includes('LEFT')) hitWalls.push('LEFT');
+        } else if (circle.x > maxX) {
+          circle.x = maxX;
+          wallHitThisPass = true;
+          if (!hitWalls) hitWalls = ['RIGHT'];
+          else if (!hitWalls.includes('RIGHT')) hitWalls.push('RIGHT');
+        }
+
+        if (circle.y < minY) {
+          circle.y = minY;
+          wallHitThisPass = true;
+          if (!hitWalls) hitWalls = ['TOP'];
+          else if (!hitWalls.includes('TOP')) hitWalls.push('TOP');
+        } else if (circle.y > maxY) {
+          circle.y = maxY;
+          wallHitThisPass = true;
+          if (!hitWalls) hitWalls = ['BOTTOM'];
+          else if (!hitWalls.includes('BOTTOM')) hitWalls.push('BOTTOM');
+        }
+
+        if (!movedThisPass && !wallHitThisPass) break;
+      }
+
+      if (!hitBoxes && !hitWalls) {
+        return NO_WORLD_COLLISION;
       }
 
       // Final anti-stuck guarantee if corner/wall pinching prevented clean single-axis ejection
-      if ((solidBoxes || []).some((b) => this.circleIntersectsAABB(circle, radius, b))) {
-        this._findNearestFreeSpot(circle, radius, solidBoxes, area);
+      if (hitBoxes && boxes.some((b) => this.circleIntersectsAABB(circle, radius, b))) {
+        this._findNearestFreeSpot(circle, radius, boxes, area);
       }
 
       return {
-        collided: hitBoxes.length > 0 || hitWallsSet.size > 0,
-        hitBoxes,
-        hitWalls: [...hitWallsSet]
+        collided: true,
+        hitBoxes: hitBoxes || [],
+        hitWalls: hitWalls || []
       };
     },
 

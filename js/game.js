@@ -66,6 +66,30 @@
       this._wasAlreadySelectedOnDown = false;
       this._rafId = null;
       this._resizeObserver = null;
+      this._onResize = null;
+      this._hudCache = Object.create(null);
+
+      // Reusable per-frame scratch containers to prevent GC churn
+      this._sextantPedestalScratch = { x: 0, y: 0, w: 56, h: 56 };
+      this._ballastSolidsScratch = [];
+      this._vesselSolidsScratch = [];
+      this._sextantObstaclesScratch = [];
+      this._routeMidScratch = { x: 0, y: 0 };
+      this._routeSegmentsScratch = [];
+      this._routeAnalysisScratch = {
+        segments: this._routeSegmentsScratch,
+        dangerNear: false,
+        hazardCount: 0,
+        condition: 'CLEAR'
+      };
+      this._renderCannonScratch = [];
+      this._renderEnvScratch = {
+        brokenStructures: [],
+        rigging: [],
+        cannonBallasts: this._renderCannonScratch,
+        horizonMirrors: null
+      };
+      this._renderFrameScratch = {};
 
       this.sound = new GS.SoundManager(true);
       this.input = new GS.InputManager(elements.canvas, this.cfg);
@@ -98,6 +122,30 @@
         this._rafId = global.requestAnimationFrame(tick);
       };
       this._rafId = global.requestAnimationFrame(tick);
+    }
+
+    /**
+     * Releases timers, animation frames, observers, and DOM listeners cleanly.
+     */
+    destroy() {
+      if (this._rafId !== null && typeof global.cancelAnimationFrame === 'function') {
+        global.cancelAnimationFrame(this._rafId);
+        this._rafId = null;
+      }
+      if (this._resizeObserver && typeof this._resizeObserver.disconnect === 'function') {
+        this._resizeObserver.disconnect();
+        this._resizeObserver = null;
+      }
+      if (this._onResize && typeof global.removeEventListener === 'function') {
+        global.removeEventListener('resize', this._onResize);
+        this._onResize = null;
+      }
+      if (this.input && typeof this.input.destroy === 'function') {
+        this.input.destroy();
+      }
+      if (this.sound && typeof this.sound.destroy === 'function') {
+        this.sound.destroy();
+      }
     }
 
     getCurrentLevel() {
@@ -630,11 +678,16 @@
     _recomputeSextantAlignment() {
       const level = this.getCurrentLevel();
       const env = level.environment || {};
-      const obstacles = [
-        ...(env.brokenStructures || []),
-        ...this.fixedCannonBallasts,
-        ...this.movableBallasts
-      ];
+      const obstacles = this._sextantObstaclesScratch;
+      obstacles.length = 0;
+      const broken = env.brokenStructures || [];
+      for (let i = 0; i < broken.length; i += 1) obstacles.push(broken[i]);
+      for (let i = 0; i < this.fixedCannonBallasts.length; i += 1) {
+        obstacles.push(this.fixedCannonBallasts[i]);
+      }
+      for (let i = 0; i < this.movableBallasts.length; i += 1) {
+        obstacles.push(this.movableBallasts[i]);
+      }
       const wasAligned = Boolean(this.sextantTrace && this.sextantTrace.aligned);
       this.sextantTrace = GS.SextantSystem.traceAlignment(
         level.startPos,
@@ -979,9 +1032,10 @@
       this.input.onPointerMove((pt) => this._handlePointerMove(pt));
       this.input.onPointerUp((pt) => this._handlePointerUp(pt));
 
-      global.addEventListener('resize', () => this.renderer.resize());
+      this._onResize = () => this.renderer.resize();
+      global.addEventListener('resize', this._onResize);
       if (typeof global.ResizeObserver === 'function') {
-        this._resizeObserver = new global.ResizeObserver(() => this.renderer.resize());
+        this._resizeObserver = new global.ResizeObserver(this._onResize);
         this._resizeObserver.observe(el.canvas);
       }
     }
@@ -1099,24 +1153,30 @@
       }
       const activeGravityAngle = this.visualGravityAngle;
       const env = level.environment || {};
-      const sextantPedestal = {
-        x: this.waypoint.x - 28,
-        y: this.waypoint.y - 28,
-        w: 56,
-        h: 56
-      };
-      const ballastSolids = [
-        ...(env.brokenStructures || []),
-        ...this.fixedCannonBallasts,
-        ...this.horizonMirrors,
-        ...this.movableBallasts,
-        sextantPedestal
-      ];
-      for (const ballast of this.movableBallasts) {
-        ballast.update(dt, activeGravityAngle, ballastSolids);
+      const sextantPedestal = this._sextantPedestalScratch;
+      sextantPedestal.x = this.waypoint.x - 28;
+      sextantPedestal.y = this.waypoint.y - 28;
+
+      const ballastSolids = this._ballastSolidsScratch;
+      ballastSolids.length = 0;
+      const broken = env.brokenStructures || [];
+      for (let i = 0; i < broken.length; i += 1) ballastSolids.push(broken[i]);
+      for (let i = 0; i < this.fixedCannonBallasts.length; i += 1) {
+        ballastSolids.push(this.fixedCannonBallasts[i]);
       }
-      for (const shoal of this.movingShoals) {
-        shoal.update(dt, activeGravityAngle);
+      for (let i = 0; i < this.horizonMirrors.length; i += 1) {
+        ballastSolids.push(this.horizonMirrors[i]);
+      }
+      for (let i = 0; i < this.movableBallasts.length; i += 1) {
+        ballastSolids.push(this.movableBallasts[i]);
+      }
+      ballastSolids.push(sextantPedestal);
+
+      for (let i = 0; i < this.movableBallasts.length; i += 1) {
+        this.movableBallasts[i].update(dt, activeGravityAngle, ballastSolids);
+      }
+      for (let i = 0; i < this.movingShoals.length; i += 1) {
+        this.movingShoals[i].update(dt, activeGravityAngle);
       }
       const controls = {
         steer: this.input.getSteerAxis(),
@@ -1238,11 +1298,17 @@
       this._handleBallastHazards();
 
       // 3. Vessel <-> solid structures, cannons, ballasts & chamber walls (anti-stuck passes)
-      const solidRes = this.galleon.resolveSolidCollisions([
-        ...(env.brokenStructures || []),
-        ...this.fixedCannonBallasts,
-        ...this.movableBallasts
-      ]);
+      const vesselSolids = this._vesselSolidsScratch;
+      vesselSolids.length = 0;
+      const broken = env.brokenStructures || [];
+      for (let i = 0; i < broken.length; i += 1) vesselSolids.push(broken[i]);
+      for (let i = 0; i < this.fixedCannonBallasts.length; i += 1) {
+        vesselSolids.push(this.fixedCannonBallasts[i]);
+      }
+      for (let i = 0; i < this.movableBallasts.length; i += 1) {
+        vesselSolids.push(this.movableBallasts[i]);
+      }
+      const solidRes = this.galleon.resolveSolidCollisions(vesselSolids);
       if (solidRes.hitBoxes.length > 0) {
         this.collisionState.solidHits += 1;
         this.collisionState.totalCollisions += 1;
@@ -1427,7 +1493,8 @@
       const end = level.waypoint;
       const steps = level.laneSampleSteps || 8;
       const checkRadius = level.laneCheckRadius || 34;
-      const segments = [];
+      const segments = this._routeSegmentsScratch;
+      const mid = this._routeMidScratch;
       let hazardCount = 0;
 
       for (let i = 0; i < steps; i += 1) {
@@ -1437,65 +1504,89 @@
         const y1 = start.y + (end.y - start.y) * t0;
         const x2 = start.x + (end.x - start.x) * t1;
         const y2 = start.y + (end.y - start.y) * t1;
-        const mid = { x: (x1 + x2) * 0.5, y: (y1 + y2) * 0.5 };
+        mid.x = (x1 + x2) * 0.5;
+        mid.y = (y1 + y2) * 0.5;
 
         let blockedByShoal = false;
-        for (const shoal of this.movingShoals) {
-          if (shoal.collidesWithCircle(mid, checkRadius)) {
+        for (let sIdx = 0; sIdx < this.movingShoals.length; sIdx += 1) {
+          if (this.movingShoals[sIdx].collidesWithCircle(mid, checkRadius)) {
             blockedByShoal = true;
             break;
           }
         }
         if (blockedByShoal) hazardCount += 1;
 
-        segments.push({
-          x1,
-          y1,
-          x2,
-          y2,
-          midX: mid.x,
-          midY: mid.y,
-          safe: !blockedByShoal
-        });
+        let seg = segments[i];
+        if (!seg) {
+          seg = { x1, y1, x2, y2, midX: mid.x, midY: mid.y, safe: !blockedByShoal };
+          segments[i] = seg;
+        } else {
+          seg.x1 = x1;
+          seg.y1 = y1;
+          seg.x2 = x2;
+          seg.y2 = y2;
+          seg.midX = mid.x;
+          seg.midY = mid.y;
+          seg.safe = !blockedByShoal;
+        }
       }
+      segments.length = steps;
 
-      const dangerNear = this.movingShoals.some((s) => s.isDangerNear);
+      let dangerNear = false;
+      for (let i = 0; i < this.movingShoals.length; i += 1) {
+        if (this.movingShoals[i].isDangerNear) {
+          dangerNear = true;
+          break;
+        }
+      }
       const condition =
         dangerNear || hazardCount >= 3 ? 'HAZARD' : hazardCount > 0 ? 'SHIFTING' : 'CLEAR';
-      return { segments, dangerNear, hazardCount, condition };
+      this._routeAnalysisScratch.dangerNear = dangerNear;
+      this._routeAnalysisScratch.hazardCount = hazardCount;
+      this._routeAnalysisScratch.condition = condition;
+      return this._routeAnalysisScratch;
     }
 
     _render() {
       const level = this.getCurrentLevel();
-      const renderEnv = {
-        brokenStructures: level.environment ? level.environment.brokenStructures : [],
-        rigging: level.environment ? level.environment.rigging : [],
-        cannonBallasts: [...this.fixedCannonBallasts, ...this.movableBallasts],
-        horizonMirrors: this.horizonMirrors
-      };
-      this.renderer.render({
-        galleon: this.galleon,
-        waypoint: this.waypoint,
-        startPos: level.startPos,
-        laneHalfWidth: level.laneHalfWidth || this.cfg.SEXTANT_THRESHOLDS.LANE_HALF_WIDTH,
-        environment: renderEnv,
-        movingShoals: this.movingShoals,
-        sextantTrace: this.sextantTrace,
-        routeAnalysis: this.routeAnalysis,
-        routeCharted: this.routeCharted,
-        alignmentEffect: this.alignmentEffect,
-        collisionFlash: this.collisionFlash,
-        victoryEffect: this.victoryEffect,
-        tutorialStep: this.state === this.cfg.GAME_STATES.PLAYING ? this.getTutorialStep() : null,
-        gravityWarning: this.isGravityWarningActive() ? this.getNextGravityState() : null,
-        selectedObject: this.selectedObject,
-        hoveredObject: this.hoveredObject,
-        feedbackRipple: this.feedback.ripple,
-        gravityTransition: this.gravityTransition,
-        elapsedTime: this.elapsedTime,
-        windAngle: level.currentAngleRad,
-        gravityAngle: this.visualGravityAngle
-      });
+      const renderCannons = this._renderCannonScratch;
+      renderCannons.length = 0;
+      for (let i = 0; i < this.fixedCannonBallasts.length; i += 1) {
+        renderCannons.push(this.fixedCannonBallasts[i]);
+      }
+      for (let i = 0; i < this.movableBallasts.length; i += 1) {
+        renderCannons.push(this.movableBallasts[i]);
+      }
+
+      const renderEnv = this._renderEnvScratch;
+      renderEnv.brokenStructures = level.environment ? level.environment.brokenStructures : [];
+      renderEnv.rigging = level.environment ? level.environment.rigging : [];
+      renderEnv.horizonMirrors = this.horizonMirrors;
+
+      const frame = this._renderFrameScratch;
+      frame.galleon = this.galleon;
+      frame.waypoint = this.waypoint;
+      frame.startPos = level.startPos;
+      frame.laneHalfWidth = level.laneHalfWidth || this.cfg.SEXTANT_THRESHOLDS.LANE_HALF_WIDTH;
+      frame.environment = renderEnv;
+      frame.movingShoals = this.movingShoals;
+      frame.sextantTrace = this.sextantTrace;
+      frame.routeAnalysis = this.routeAnalysis;
+      frame.routeCharted = this.routeCharted;
+      frame.alignmentEffect = this.alignmentEffect;
+      frame.collisionFlash = this.collisionFlash;
+      frame.victoryEffect = this.victoryEffect;
+      frame.tutorialStep = this.state === this.cfg.GAME_STATES.PLAYING ? this.getTutorialStep() : null;
+      frame.gravityWarning = this.isGravityWarningActive() ? this.getNextGravityState() : null;
+      frame.selectedObject = this.selectedObject;
+      frame.hoveredObject = this.hoveredObject;
+      frame.feedbackRipple = this.feedback.ripple;
+      frame.gravityTransition = this.gravityTransition;
+      frame.elapsedTime = this.elapsedTime;
+      frame.windAngle = level.currentAngleRad;
+      frame.gravityAngle = this.visualGravityAngle;
+
+      this.renderer.render(frame);
     }
 
     _syncOverlay() {
@@ -1566,8 +1657,15 @@
       }
     }
 
+    _setCachedText(key, node, value) {
+      if (!node || this._hudCache[key] === value) return;
+      this._hudCache[key] = value;
+      node.textContent = value;
+    }
+
     _syncHud() {
       const el = this.elements;
+      const cache = this._hudCache;
       const level = this.getCurrentLevel();
       const gravity = this.getGravityState();
       const alignment = this.getSextantAlignment();
@@ -1577,89 +1675,125 @@
         .padStart(3, '0');
       const speedKnots = this.galleon.getSpeedKnots().toFixed(1);
 
-      el.hudLevel.textContent = `${level.id} · ${level.name}`;
-      el.hudActions.textContent = `${this.actionCount} / ${this.cfg.GRAVITY_ACTIONS_PER_SHIFT}`;
-      el.hudGravity.textContent = gravity.label;
+      this._setCachedText('level', el.hudLevel, `${level.id} · ${level.name}`);
+      this._setCachedText('actions', el.hudActions, `${this.actionCount} / ${this.cfg.GRAVITY_ACTIONS_PER_SHIFT}`);
+      this._setCachedText('gravity', el.hudGravity, gravity.label);
+
+      const gravShifting = Boolean(this.gravityTransition && this.gravityTransition.active);
       const gravImminent = this.isGravityWarningActive();
-      if (el.hudGravity.classList) {
-        el.hudGravity.classList.toggle(
-          'gravity-shifting',
-          Boolean(this.gravityTransition && this.gravityTransition.active)
-        );
-        el.hudGravity.classList.toggle('gravity-imminent', gravImminent);
+      if (cache.gravShifting !== gravShifting && el.hudGravity.classList) {
+        cache.gravShifting = gravShifting;
+        el.hudGravity.classList.toggle('gravity-shifting', gravShifting);
       }
-      if (el.hudActions.classList) {
-        el.hudActions.classList.toggle('gravity-imminent', gravImminent);
+      if (cache.gravImminent !== gravImminent) {
+        cache.gravImminent = gravImminent;
+        if (el.hudGravity.classList) el.hudGravity.classList.toggle('gravity-imminent', gravImminent);
+        if (el.hudActions.classList) el.hudActions.classList.toggle('gravity-imminent', gravImminent);
       }
-      el.hudSextant.textContent = alignment.label;
-      el.hudSextant.className = `metric-value status-badge ${alignment.statusClass}`;
-      el.hudTimer.textContent = this._formatTime(this.remainingTimeSec);
-      el.hudLaneProgress.textContent = `${laneProgress}%`;
-      el.hudLaneBar.style.width = `${laneProgress}%`;
-      el.hudHeading.textContent = `${headingDeg}°`;
-      el.hudSpeed.textContent = `${speedKnots} kn`;
+
+      this._setCachedText('sextant', el.hudSextant, alignment.label);
+      const sextantClass = `metric-value status-badge ${alignment.statusClass}`;
+      if (cache.sextantClass !== sextantClass) {
+        cache.sextantClass = sextantClass;
+        el.hudSextant.className = sextantClass;
+      }
+
+      this._setCachedText('timer', el.hudTimer, this._formatTime(this.remainingTimeSec));
+      const lanePct = `${laneProgress}%`;
+      this._setCachedText('laneProgress', el.hudLaneProgress, lanePct);
+      if (cache.laneBarWidth !== lanePct) {
+        cache.laneBarWidth = lanePct;
+        el.hudLaneBar.style.width = lanePct;
+      }
+      this._setCachedText('heading', el.hudHeading, `${headingDeg}°`);
+      this._setCachedText('speed', el.hudSpeed, `${speedKnots} kn`);
 
       if (el.hudObjectives) {
-        el.hudObjectives.textContent = `${this.completedLevels.size} / ${this.cfg.LEVELS.length}`;
+        this._setCachedText('objectives', el.hudObjectives, `${this.completedLevels.size} / ${this.cfg.LEVELS.length}`);
       }
       if (el.hudHull) {
         const maxHits = level.maxDamageHits || 3;
         const remainingHull = Math.max(0, maxHits - this.damageHits);
-        el.hudHull.textContent = `${remainingHull} / ${maxHits}`;
-        if (el.hudHull.classList) {
-          el.hudHull.classList.toggle('hull-critical', remainingHull <= 1);
+        this._setCachedText('hull', el.hudHull, `${remainingHull} / ${maxHits}`);
+        const hullCritical = remainingHull <= 1;
+        if (cache.hullCritical !== hullCritical && el.hudHull.classList) {
+          cache.hullCritical = hullCritical;
+          el.hudHull.classList.toggle('hull-critical', hullCritical);
         }
       }
       if (el.hudSelected) {
-        el.hudSelected.textContent = this.selectedObject ? this.selectedObject.label : 'None';
+        this._setCachedText('selected', el.hudSelected, this.selectedObject ? this.selectedObject.label : 'None');
       }
       if (el.hudFeedback) {
-        el.hudFeedback.textContent = this.feedback.text;
-        el.hudFeedback.className = `feedback-value tone-${this.feedback.tone}`;
+        this._setCachedText('feedback', el.hudFeedback, this.feedback.text);
+        const fbClass = `feedback-value tone-${this.feedback.tone}`;
+        if (cache.fbClass !== fbClass) {
+          cache.fbClass = fbClass;
+          el.hudFeedback.className = fbClass;
+        }
       }
 
       const { TITLE, PAUSED, VICTORY, FAILURE } = this.cfg.GAME_STATES;
-      el.hudPauseBtn.disabled = this.state === TITLE || this.state === VICTORY || this.state === FAILURE;
-      el.hudPauseBtn.textContent = this.state === PAUSED ? 'Resume' : 'Pause';
+      const pauseDisabled = this.state === TITLE || this.state === VICTORY || this.state === FAILURE;
+      if (cache.pauseDisabled !== pauseDisabled) {
+        cache.pauseDisabled = pauseDisabled;
+        el.hudPauseBtn.disabled = pauseDisabled;
+      }
+      this._setCachedText('pauseLabel', el.hudPauseBtn, this.state === PAUSED ? 'Resume' : 'Pause');
 
+      let ballastNear = false;
+      const warnRad = this.cfg.BALLAST_PHYSICS.WARNING_RADIUS;
+      for (let i = 0; i < this.movableBallasts.length; i += 1) {
+        const b = this.movableBallasts[i];
+        if (
+          b.isWarning &&
+          Math.hypot(this.galleon.x - (b.x + b.w * 0.5), this.galleon.y - (b.y + b.h * 0.5)) <= warnRad
+        ) {
+          ballastNear = true;
+          break;
+        }
+      }
+
+      let instructionsText;
       if (this.state === TITLE) {
-        el.hudInstructions.textContent =
+        instructionsText =
           'Press Play to enter the sunken galleon. Align Horizon Mirrors to unlock the Safe Sea-Lane.';
       } else if (this.state === VICTORY) {
-        el.hudInstructions.textContent =
+        instructionsText =
           `Route charted! Completed ${this.completedLevels.size}/${this.cfg.LEVELS.length} Safe Sea-Lane objectives.`;
       } else if (this.state === FAILURE) {
-        el.hudInstructions.textContent =
+        instructionsText =
           `${this.failureMessage || 'Voyage failed'} — click Retry (R) or Main Menu.`;
       } else if (this.state === PAUSED) {
-        el.hudInstructions.textContent =
+        instructionsText =
           'Voyage paused — click Resume, Restart (R), or press P / Esc to continue.';
-      } else if (this.movableBallasts.some((b) => b.isWarning && Math.hypot(this.galleon.x - (b.x + b.w * 0.5), this.galleon.y - (b.y + b.h * 0.5)) <= this.cfg.BALLAST_PHYSICS.WARNING_RADIUS)) {
-        el.hudInstructions.textContent =
+      } else if (ballastNear) {
+        instructionsText =
           'WARNING: Shifting cannon ballast nearby — steer clear of dashed trajectory arrows!';
-      } else if (this.isGravityWarningActive()) {
+      } else if (gravImminent) {
         const nextGrav = this.getNextGravityState();
-        el.hudInstructions.textContent =
+        instructionsText =
           `GRAVITY WARNING (4/5): Next valid action shifts gravity 90° clockwise to ${nextGrav.label}!`;
       } else if (this.routeAnalysis && this.routeAnalysis.dangerNear) {
-        el.hudInstructions.textContent =
+        instructionsText =
           'DANGER: Moving shoal nearby! Steer into emerald safe-route segments.';
       } else if (level.isTutorial) {
         const tut = this.getTutorialStep();
-        el.hudInstructions.textContent = `${tut.title}: ${tut.text}`;
+        instructionsText = `${tut.title}: ${tut.text}`;
       } else if (!alignment.opticalAligned) {
-        el.hudInstructions.textContent =
+        instructionsText =
           'Rotate Horizon Mirrors (Click/Drag or Shift+Q/E for fine aim) to lock onto the Sextant.';
       } else if (this.routeAnalysis && this.routeAnalysis.hazardCount > 0) {
-        el.hudInstructions.textContent =
+        instructionsText =
           `Sea-lane shifting (${this.routeAnalysis.hazardCount}/8 blocked) — watch hazard diamonds and time your crossing!`;
       } else if (alignment.statusClass === 'aligned') {
-        el.hudInstructions.textContent =
+        instructionsText =
           `Sextant ALIGNED & Safe Sea-Lane ACTIVE — follow safe route chevrons to ${level.waypoint.label}!`;
       } else {
-        el.hudInstructions.textContent =
+        instructionsText =
           `Optical Lock achieved! Steer toward ${level.waypoint.label} along the Safe Sea-Lane.`;
       }
+      this._setCachedText('instructions', el.hudInstructions, instructionsText);
     }
 
     _setFeedback(text, tone = 'neutral', ripplePos = null) {

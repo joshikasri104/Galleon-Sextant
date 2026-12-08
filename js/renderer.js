@@ -16,6 +16,9 @@
       this.motes = this._createMotes();
       this.kelpStrands = this._createKelpStrands();
       this.fish = this._createFish();
+      this._cachedOceanGrad = null;
+      this._cachedWinGrad = null;
+      this._cachedRayGrad = null;
       this.resize();
     }
 
@@ -29,11 +32,15 @@
       const cssWidth = rect && rect.width > 0 ? rect.width : this.cfg.WORLD_WIDTH;
       const cssHeight = rect && rect.height > 0 ? rect.height : this.cfg.WORLD_HEIGHT;
 
-      this.canvas.width = Math.max(1, Math.round(cssWidth * dpr));
-      this.canvas.height = Math.max(1, Math.round(cssHeight * dpr));
+      const targetW = Math.max(1, Math.round(cssWidth * dpr));
+      const targetH = Math.max(1, Math.round(cssHeight * dpr));
+      if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
+        this.canvas.width = targetW;
+        this.canvas.height = targetH;
+      }
 
-      const scaleX = this.canvas.width / this.cfg.WORLD_WIDTH;
-      const scaleY = this.canvas.height / this.cfg.WORLD_HEIGHT;
+      const scaleX = targetW / this.cfg.WORLD_WIDTH;
+      const scaleY = targetH / this.cfg.WORLD_HEIGHT;
       this.ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
     }
 
@@ -235,11 +242,14 @@
       const { ctx } = this;
       const { WORLD_WIDTH: w, WORLD_HEIGHT: h, COLORS } = this.cfg;
 
-      const grad = ctx.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, COLORS.OCEAN_SURFACE);
-      grad.addColorStop(0.32, COLORS.OCEAN_TOP);
-      grad.addColorStop(1, COLORS.OCEAN_BOTTOM);
-      ctx.fillStyle = grad;
+      if (!this._cachedOceanGrad) {
+        const grad = ctx.createLinearGradient(0, 0, 0, h);
+        grad.addColorStop(0, COLORS.OCEAN_SURFACE);
+        grad.addColorStop(0.32, COLORS.OCEAN_TOP);
+        grad.addColorStop(1, COLORS.OCEAN_BOTTOM);
+        this._cachedOceanGrad = grad;
+      }
+      ctx.fillStyle = this._cachedOceanGrad;
       ctx.fillRect(0, 0, w, h);
 
       // Swaying distant kelp and coral silhouettes visible outside the hull windows
@@ -303,10 +313,13 @@
         ctx.lineTo(win.x + win.w, 455);
         ctx.closePath();
 
-        const winGrad = ctx.createLinearGradient(0, 100, 0, 460);
-        winGrad.addColorStop(0, 'rgba(18, 92, 128, 0.52)');
-        winGrad.addColorStop(1, 'rgba(6, 36, 56, 0.72)');
-        ctx.fillStyle = winGrad;
+        if (!this._cachedWinGrad) {
+          const winGrad = ctx.createLinearGradient(0, 100, 0, 460);
+          winGrad.addColorStop(0, 'rgba(18, 92, 128, 0.52)');
+          winGrad.addColorStop(1, 'rgba(6, 36, 56, 0.72)');
+          this._cachedWinGrad = winGrad;
+        }
+        ctx.fillStyle = this._cachedWinGrad;
         ctx.fill();
 
         // Clip swaying ocean shimmer inside window
@@ -352,7 +365,17 @@
       const { ctx } = this;
       const { WORLD_HEIGHT: h, COLORS } = this.cfg;
 
+      if (!this._cachedRayGrad) {
+        const rayGrad = ctx.createLinearGradient(0, 0, 0, h);
+        rayGrad.addColorStop(0, COLORS.LIGHT_RAY);
+        rayGrad.addColorStop(0.65, 'rgba(110, 210, 232, 0.04)');
+        rayGrad.addColorStop(1, 'rgba(110, 210, 232, 0)');
+        this._cachedRayGrad = rayGrad;
+      }
+
       ctx.save();
+      ctx.fillStyle = this._cachedRayGrad;
+      ctx.beginPath();
       for (let i = 0; i < this.cfg.UNDERWATER.LIGHT_SHAFT_COUNT; i += 1) {
         const sway = Math.sin(elapsedTime * 0.45 + i * 1.3) * 28;
         const topX = 210 + i * 205 + sway;
@@ -360,20 +383,13 @@
         const bottomX = topX + 125;
         const bottomW = topW * 2.1;
 
-        const rayGrad = ctx.createLinearGradient(topX, 0, bottomX, h);
-        rayGrad.addColorStop(0, COLORS.LIGHT_RAY);
-        rayGrad.addColorStop(0.65, 'rgba(110, 210, 232, 0.04)');
-        rayGrad.addColorStop(1, 'rgba(110, 210, 232, 0)');
-
-        ctx.fillStyle = rayGrad;
-        ctx.beginPath();
         ctx.moveTo(topX, 0);
         ctx.lineTo(topX + topW, 0);
         ctx.lineTo(bottomX + bottomW, h);
         ctx.lineTo(bottomX, h);
         ctx.closePath();
-        ctx.fill();
       }
+      ctx.fill();
 
       // Subtle caustic shimmer across the wooden cabin deck
       ctx.strokeStyle = COLORS.CAUSTIC_GLOW;
@@ -757,24 +773,28 @@
       }
       ctx.stroke();
 
-      // Marine snow / plankton motes
+      // Marine snow / plankton motes (batched without per-frame rgba string allocations)
+      ctx.save();
+      ctx.fillStyle = '#b6e8f5';
       for (const m of this.motes) {
-        ctx.fillStyle = `rgba(182, 232, 245, ${m.alpha.toFixed(2)})`;
+        ctx.globalAlpha = m.alpha;
         ctx.beginPath();
         ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.restore();
 
       // Rising air bubbles
       ctx.strokeStyle = 'rgba(198, 242, 255, 0.55)';
       ctx.fillStyle = 'rgba(198, 242, 255, 0.14)';
       ctx.lineWidth = 1;
+      ctx.beginPath();
       for (const b of this.bubbles) {
-        ctx.beginPath();
+        ctx.moveTo(b.x + b.r, b.y);
         ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
       }
+      ctx.fill();
+      ctx.stroke();
     }
 
     _drawWaypoint(waypoint, galleon, elapsedTime = 0) {
@@ -795,15 +815,19 @@
     }
 
     _drawWake(wakePoints) {
+      if (!wakePoints || wakePoints.length === 0) return;
       const { ctx } = this;
+      ctx.save();
+      ctx.fillStyle = '#c6f0ff';
       for (let i = 0; i < wakePoints.length; i += 1) {
         const pt = wakePoints[i];
         const radius = 2.2 + (1 - pt.alpha) * 5.5;
-        ctx.fillStyle = `rgba(198, 240, 255, ${(pt.alpha * 0.32).toFixed(3)})`;
+        ctx.globalAlpha = Math.max(0, pt.alpha * 0.32);
         ctx.beginPath();
         ctx.arc(pt.x, pt.y, radius, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.restore();
     }
 
     _drawGalleon(galleon) {
