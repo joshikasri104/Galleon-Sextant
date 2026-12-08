@@ -4,7 +4,8 @@
   const GS = (global.GalleonSextant = global.GalleonSextant || {});
 
   /**
-   * Coordinates the game loop, menu navigation, level state, selection/interaction, and HUD updates.
+   * Coordinates the game loop, menu navigation, sextant reflection, shoal collisions,
+   * safe sea-lane charting progress, objective completion, and HUD updates.
    */
   class Game {
     constructor(elements) {
@@ -16,6 +17,8 @@
       this.unlockedLevels = new Set(
         this.cfg.LEVELS.filter((level) => level.unlockedByDefault).map((level) => level.id)
       );
+      this.completedLevels = new Set();
+      this.levelRecords = new Map();
       this.elapsedTime = 0;
       this.lastFrameTime = 0;
       this.actionCount = 0;
@@ -25,6 +28,8 @@
       this.movingShoals = [];
       this.sextantTrace = null;
       this.routeAnalysis = null;
+      this.chartingProgress = 0;
+      this.routeCharted = false;
       this.collisionCount = 0;
       this._collisionCooldown = 0;
       this.selectedObject = null;
@@ -54,9 +59,6 @@
       this._syncHud();
     }
 
-    /**
-     * Starts the requestAnimationFrame loop.
-     */
     start() {
       if (this._rafId !== null) return;
       this.lastFrameTime = performance.now();
@@ -84,6 +86,10 @@
       return this.unlockedLevels.has(levelId);
     }
 
+    isLevelCompleted(levelId) {
+      return this.completedLevels.has(levelId);
+    }
+
     play(levelId = this.selectedLevelId) {
       if (!this.isLevelUnlocked(levelId)) {
         this.sound.playLocked();
@@ -104,7 +110,7 @@
       this._applyLevelSetup(this.getCurrentLevel());
       this.state = this.cfg.GAME_STATES.PLAYING;
       this.sound.playLaunch();
-      this._setFeedback(`Level ${levelId} active — click a Horizon Mirror or Sextant to inspect.`, 'info');
+      this._setFeedback(`Level ${levelId} active — align Horizon Mirrors to begin charting.`, 'info');
       this._renderLevelCards();
       this._syncOverlay();
       this._syncHud();
@@ -121,6 +127,16 @@
       this._syncHud();
     }
 
+    playNextLevel() {
+      const nextId = this.selectedLevelId + 1;
+      const nextLevel = this.cfg.LEVELS.find((l) => l.id === nextId);
+      if (nextLevel && this.isLevelUnlocked(nextId)) {
+        return this.play(nextId);
+      }
+      this.returnToMainMenu();
+      return false;
+    }
+
     shiftGravity() {
       if (this.state !== this.cfg.GAME_STATES.PLAYING) return;
       this.gravityIndex = (this.gravityIndex + 1) % this.cfg.GRAVITY_DIRECTIONS.length;
@@ -130,10 +146,6 @@
       this._syncHud();
     }
 
-    /**
-     * Rotates the currently selected mirror or sextant arm via keyboard Q (-1) / E (+1).
-     * @param {number} dir
-     */
     rotateSelected(dir) {
       if (this.state !== this.cfg.GAME_STATES.PLAYING) return;
       if (!this.selectedObject) {
@@ -147,6 +159,7 @@
         const mirror = this.selectedObject.ref;
         mirror.angleRad = this._normalizeAngle(mirror.angleRad + dir * (Math.PI / 12));
         this._recomputeSextantAlignment();
+        this._updateChartingProgress();
         this.sound.playClick();
         this._setFeedback(
           `Rotated ${this.selectedObject.label} to ${this._angleDegLabel(mirror.angleRad)}° (${this.sextantTrace.statusLabel}).`,
@@ -196,6 +209,7 @@
       this.state = this.cfg.GAME_STATES.TITLE;
       this.activeView = this.cfg.MENU_VIEWS.MAIN;
       this._applyLevelSetup(this.getCurrentLevel());
+      this._renderLevelCards();
       this._syncOverlay();
       this._syncHud();
     }
@@ -227,10 +241,6 @@
       this._syncSoundButtons();
     }
 
-    /**
-     * Evaluates sextant optical lock from live mirror reflections and vessel heading.
-     * @returns {{ label: string, statusClass: string, opticalAligned: boolean, deltaDeg: number }}
-     */
     getSextantAlignment() {
       const trace = this._recomputeSextantAlignment();
       const deltaDeg = this.galleon.getBearingDeltaDegrees(this.waypoint);
@@ -262,13 +272,18 @@
     }
 
     /**
-     * Computes Safe Sea-Lane progress [0, 100] gated on live sextant optical alignment.
-     * @returns {number}
+     * Evaluates whether the route is currently safe for charting and completion.
+     * @returns {{ safe: boolean, reason: string, inLane: boolean, rawProgress: number }}
      */
-    getSafeLaneProgress() {
+    evaluateChartingSafety() {
       const trace = this.sextantTrace || this._recomputeSextantAlignment();
       if (!trace.aligned) {
-        return 0;
+        return {
+          safe: false,
+          reason: 'Mirrors misaligned — align Horizon Mirrors before charting.',
+          inLane: false,
+          rawProgress: 0
+        };
       }
 
       const level = this.getCurrentLevel();
@@ -277,25 +292,150 @@
       const dx = end.x - start.x;
       const dy = end.y - start.y;
       const lenSq = dx * dx + dy * dy;
-      if (lenSq <= 0) return 0;
+      if (lenSq <= 0) {
+        return { safe: false, reason: 'Invalid sea-lane.', inLane: false, rawProgress: 0 };
+      }
 
       const t = ((this.galleon.x - start.x) * dx + (this.galleon.y - start.y) * dy) / lenSq;
       const clampedT = Math.max(0, Math.min(1, t));
-
       const projX = start.x + clampedT * dx;
       const projY = start.y + clampedT * dy;
       const distFromLane = Math.hypot(this.galleon.x - projX, this.galleon.y - projY);
-      const halfWidth = this.cfg.SEXTANT_THRESHOLDS.LANE_HALF_WIDTH;
-      const laneFactor =
-        distFromLane <= halfWidth ? 1 : Math.max(0.25, 1 - (distFromLane - halfWidth) / 180);
+      const inLane = distFromLane <= this.cfg.SEXTANT_THRESHOLDS.LANE_HALF_WIDTH;
 
-      return Math.round(clampedT * laneFactor * 100);
+      const route = this.routeAnalysis || this.analyzeSafeRoutes();
+      const shipColliding = this.movingShoals.some((s) =>
+        s.collidesWithCircle(this.galleon, this.cfg.PLAY_AREA.SHIP_RADIUS)
+      );
+
+      if (shipColliding || route.dangerNear) {
+        return {
+          safe: false,
+          reason: 'Route unsafe — moving shoal danger near vessel!',
+          inLane,
+          rawProgress: Math.round(clampedT * 100)
+        };
+      }
+
+      if (route.hazardCount > 0) {
+        return {
+          safe: false,
+          reason: 'Route unsafe — moving shoal crossing the Safe Sea-Lane.',
+          inLane,
+          rawProgress: Math.round(clampedT * 100)
+        };
+      }
+
+      if (!inLane) {
+        return {
+          safe: false,
+          reason: 'Vessel outside Safe Sea-Lane corridor.',
+          inLane: false,
+          rawProgress: Math.round(clampedT * 50)
+        };
+      }
+
+      return {
+        safe: true,
+        reason: 'Safe sea-lane clear.',
+        inLane: true,
+        rawProgress: Math.round(clampedT * 100)
+      };
     }
 
     /**
-     * Recomputes the optical reflection chain using current mirror angles and obstacles.
-     * @returns {Object}
+     * Updates charting progress monotonically while mirrors are aligned and vessel is in a safe lane,
+     * and prevents completion whenever the route is unsafe.
+     * @returns {number}
      */
+    _updateChartingProgress() {
+      const trace = this.sextantTrace || this._recomputeSextantAlignment();
+      if (!trace.aligned) {
+        this.chartingProgress = 0;
+        return 0;
+      }
+
+      const safety = this.evaluateChartingSafety();
+      const level = this.getCurrentLevel();
+      const distToTarget = Math.hypot(this.galleon.x - level.waypoint.x, this.galleon.y - level.waypoint.y);
+      const arrived = distToTarget <= this.cfg.SEXTANT_THRESHOLDS.WAYPOINT_ARRIVAL_RADIUS;
+
+      if (safety.inLane && !this.movingShoals.some((s) => s.collidesWithCircle(this.galleon, this.cfg.PLAY_AREA.SHIP_RADIUS))) {
+        const cap = safety.safe ? 100 : 95;
+        this.chartingProgress = Math.max(this.chartingProgress, Math.min(cap, safety.rawProgress));
+      }
+
+      if (arrived || this.chartingProgress >= 96) {
+        this.attemptCompleteCharting();
+      }
+
+      return this.chartingProgress;
+    }
+
+    /**
+     * Attempts to complete the level's Safe Sea-Lane charting objective.
+     * Rejects completion if mirror alignment or shoal route safety fails.
+     * @returns {{ completed: boolean, reason: string }}
+     */
+    attemptCompleteCharting() {
+      if (this.routeCharted) {
+        return { completed: true, reason: 'Already charted.' };
+      }
+
+      const trace = this._recomputeSextantAlignment();
+      if (!trace.aligned) {
+        this._setFeedback('Cannot complete charting: Horizon Mirrors are not aligned.', 'warn');
+        return { completed: false, reason: 'Mirrors not aligned' };
+      }
+
+      const level = this.getCurrentLevel();
+      const distToTarget = Math.hypot(this.galleon.x - level.waypoint.x, this.galleon.y - level.waypoint.y);
+      if (distToTarget > this.cfg.SEXTANT_THRESHOLDS.WAYPOINT_ARRIVAL_RADIUS) {
+        return { completed: false, reason: 'Vessel has not reached the Sextant Mechanism.' };
+      }
+
+      const safety = this.evaluateChartingSafety();
+      if (!safety.safe) {
+        this._setFeedback(`Cannot complete charting: ${safety.reason}`, 'bad');
+        return { completed: false, reason: safety.reason };
+      }
+
+      // All objectives satisfied: mark route charted, unlock next level, show Victory overlay!
+      this.chartingProgress = 100;
+      this.routeCharted = true;
+      this.completedLevels.add(level.id);
+      this.levelRecords.set(level.id, {
+        actions: this.actionCount,
+        timeRemaining: Math.ceil(this.remainingTimeSec),
+        collisions: this.collisionCount
+      });
+
+      const nextLevel = this.cfg.LEVELS.find((l) => l.id === level.id + 1);
+      if (nextLevel) {
+        this.unlockedLevels.add(nextLevel.id);
+      }
+
+      this.state = this.cfg.GAME_STATES.VICTORY;
+      this.activeView = this.cfg.MENU_VIEWS.VICTORY;
+      this.sound.playLaunch();
+      this._setFeedback(`Safe Sea-Lane Charted for Level ${level.id}: ${level.name}!`, 'good');
+      this._renderLevelCards();
+      this._syncOverlay();
+      this._syncHud();
+      return { completed: true, reason: 'Route successfully charted!' };
+    }
+
+    getSafeLaneProgress() {
+      const trace = this.sextantTrace || this._recomputeSextantAlignment();
+      if (!trace.aligned) {
+        return 0;
+      }
+
+      const safety = this.evaluateChartingSafety();
+      const progress = Math.max(this.chartingProgress, safety.inLane ? safety.rawProgress : 0);
+      return safety.safe ? progress : Math.min(95, progress);
+    }
+
     _recomputeSextantAlignment() {
       const level = this.getCurrentLevel();
       const env = level.environment || {};
@@ -316,11 +456,6 @@
       return this.sextantTrace;
     }
 
-    /**
-     * Detects valid selectable objects at the given world point.
-     * @param {{ x: number, y: number }} pt
-     * @returns {{ kind: string, ref: Object, label: string } | null}
-     */
     detectSelectableAt(pt) {
       for (const mirror of this.horizonMirrors) {
         const pad = 10;
@@ -345,11 +480,6 @@
       return null;
     }
 
-    /**
-     * Identifies non-selectable / invalid targets so invalid clicks are cleanly rejected.
-     * @param {{ x: number, y: number }} pt
-     * @returns {{ reason: string }}
-     */
     detectInvalidTargetAt(pt) {
       const env = this.getCurrentLevel().environment || {};
 
@@ -398,7 +528,6 @@
         return;
       }
 
-      // Prevent invalid selection — preserve previous valid selection if clicking a hazard, or clear on empty water.
       const invalid = this.detectInvalidTargetAt(pt);
       const hitObstacle = !invalid.reason.startsWith('No selectable mechanism');
       if (!hitObstacle) {
@@ -429,6 +558,7 @@
           this._draggingMirror.angleRad = this._normalizeAngle(Math.atan2(pt.y - cy, pt.x - cx));
           this._dragRotated = true;
           this._recomputeSextantAlignment();
+          this._updateChartingProgress();
           this._setFeedback(
             `Rotating ${this._draggingMirror.label}: ${this._angleDegLabel(this._draggingMirror.angleRad)}° (${this.sextantTrace.statusLabel})`,
             this.sextantTrace.aligned ? 'good' : 'info'
@@ -454,6 +584,7 @@
       if (this._dragRotated) {
         this.actionCount += 1;
         this._recomputeSextantAlignment();
+        this._updateChartingProgress();
         this.sound.playClick();
         this._setFeedback(
           `Set ${mirror.label} to ${this._angleDegLabel(mirror.angleRad)}° (${this.sextantTrace.statusLabel}).`,
@@ -463,6 +594,7 @@
         mirror.angleRad = this._normalizeAngle(mirror.angleRad + Math.PI / 12);
         this.actionCount += 1;
         this._recomputeSextantAlignment();
+        this._updateChartingProgress();
         this.sound.playClick();
         this._setFeedback(
           `Rotated ${mirror.label} to ${this._angleDegLabel(mirror.angleRad)}° (${this.sextantTrace.statusLabel}).`,
@@ -495,7 +627,6 @@
         label: `Horizon Mirror #${idx + 1}`
       }));
 
-      // Offset initial angles cleanly from exact reflection angles so every level starts genuinely uncalibrated.
       if (this.horizonMirrors.length >= 2) {
         const c1 = GS.SextantSystem.getMirrorCenter(this.horizonMirrors[0]);
         const c2 = GS.SextantSystem.getMirrorCenter(this.horizonMirrors[1]);
@@ -512,6 +643,8 @@
       this.actionCount = 0;
       this.collisionCount = 0;
       this._collisionCooldown = 0;
+      this.chartingProgress = 0;
+      this.routeCharted = false;
       this.remainingTimeSec = level.timeLimitSec;
       const idx = this.cfg.GRAVITY_DIRECTIONS.findIndex((g) => g.id === level.initialGravity);
       this.gravityIndex = idx >= 0 ? idx : 0;
@@ -538,6 +671,22 @@
       el.pauseRestartBtn.addEventListener('click', () => this.restartLevel());
       el.mainMenuBtn.addEventListener('click', () => this.returnToMainMenu());
 
+      if (el.nextLevelBtn) {
+        el.nextLevelBtn.addEventListener('click', () => this.playNextLevel());
+      }
+      if (el.victoryRestartBtn) {
+        el.victoryRestartBtn.addEventListener('click', () => this.restartLevel());
+      }
+      if (el.victoryMenuBtn) {
+        el.victoryMenuBtn.addEventListener('click', () => this.returnToMainMenu());
+      }
+      if (el.timeoutRestartBtn) {
+        el.timeoutRestartBtn.addEventListener('click', () => this.restartLevel());
+      }
+      if (el.timeoutMenuBtn) {
+        el.timeoutMenuBtn.addEventListener('click', () => this.returnToMainMenu());
+      }
+
       el.hudPauseBtn.addEventListener('click', () => this.togglePause());
       el.hudRestartBtn.addEventListener('click', () => this.restartLevel());
       el.soundToggleBtn.addEventListener('click', () => this.toggleSound());
@@ -546,7 +695,14 @@
 
       this.input.onPauseToggle(() => this.togglePause());
       this.input.onRestart(() => {
-        if (this.state === this.cfg.GAME_STATES.PLAYING || this.state === this.cfg.GAME_STATES.PAUSED) {
+        if (
+          [
+            this.cfg.GAME_STATES.PLAYING,
+            this.cfg.GAME_STATES.PAUSED,
+            this.cfg.GAME_STATES.VICTORY,
+            this.cfg.GAME_STATES.TIMEOUT
+          ].includes(this.state)
+        ) {
           this.restartLevel();
         }
       });
@@ -577,12 +733,14 @@
 
       for (const level of this.cfg.LEVELS) {
         const unlocked = this.isLevelUnlocked(level.id);
+        const completed = this.isLevelCompleted(level.id);
         const isSelected = level.id === this.selectedLevelId;
 
         const card = document.createElement('button');
         card.type = 'button';
         card.className = 'level-card';
         if (!unlocked) card.classList.add('locked');
+        if (completed) card.classList.add('completed');
         if (isSelected) card.classList.add('selected');
         card.dataset.levelId = String(level.id);
         card.setAttribute('aria-disabled', String(!unlocked));
@@ -596,8 +754,8 @@
         numSpan.textContent = `Level ${level.id}`;
 
         const badge = document.createElement('span');
-        badge.className = `level-badge ${unlocked ? 'unlocked' : 'locked'}`;
-        badge.textContent = unlocked ? 'Unlocked' : 'Locked';
+        badge.className = `level-badge ${completed ? 'charted' : unlocked ? 'unlocked' : 'locked'}`;
+        badge.textContent = completed ? 'Charted' : unlocked ? 'Unlocked' : 'Locked';
 
         topRow.append(numSpan, badge);
 
@@ -619,7 +777,9 @@
       }
 
       const active = this.getCurrentLevel();
-      this.elements.selectedLevelHint.textContent = `Active Chart: Level ${active.id} — ${active.name} (Unlocked)`;
+      const total = this.cfg.LEVELS.length;
+      this.elements.selectedLevelHint.textContent =
+        `Active Chart: Level ${active.id} — ${active.name} · Completed: ${this.completedLevels.size}/${total}`;
     }
 
     _syncSoundButtons() {
@@ -668,13 +828,19 @@
       this.galleon.update(dt, controls, level.currentAngleRad, this.getGravityState().angleRad);
       this._handleShoalCollisions();
       this.routeAnalysis = this.analyzeSafeRoutes();
+      this._updateChartingProgress();
+
+      if (this.state === this.cfg.GAME_STATES.PLAYING && this.remainingTimeSec <= 0) {
+        this.state = this.cfg.GAME_STATES.TIMEOUT;
+        this.activeView = this.cfg.MENU_VIEWS.TIMEOUT;
+        this.sound.playLocked();
+        this._setFeedback('Time expired before Safe Sea-Lane could be charted.', 'bad');
+        this._syncOverlay();
+      }
+
       this._syncHud();
     }
 
-    /**
-     * Evaluates collisions between the exploration vessel and moving shoals.
-     * @returns {Object | null}
-     */
     _handleShoalCollisions() {
       const shipRadius = this.cfg.PLAY_AREA.SHIP_RADIUS;
       let hitShoal = null;
@@ -717,10 +883,6 @@
       return hitShoal;
     }
 
-    /**
-     * Identifies safe sea-lane route segments between moving shoals and marks hazard crossings.
-     * @returns {{ segments: Array<Object>, dangerNear: boolean, hazardCount: number }}
-     */
     analyzeSafeRoutes() {
       const level = this.getCurrentLevel();
       const start = level.startPos;
@@ -778,6 +940,7 @@
         movingShoals: this.movingShoals,
         sextantTrace: this.sextantTrace,
         routeAnalysis: this.routeAnalysis,
+        routeCharted: this.routeCharted,
         selectedObject: this.selectedObject,
         hoveredObject: this.hoveredObject,
         feedbackRipple: this.feedback.ripple,
@@ -789,7 +952,7 @@
 
     _syncOverlay() {
       const el = this.elements;
-      const { PLAYING, PAUSED } = this.cfg.GAME_STATES;
+      const { PLAYING, PAUSED, VICTORY, TIMEOUT } = this.cfg.GAME_STATES;
       const VIEWS = this.cfg.MENU_VIEWS;
 
       if (this.state === PLAYING) {
@@ -798,17 +961,34 @@
       }
 
       el.overlay.classList.add('visible');
-      const targetView = this.state === PAUSED ? VIEWS.PAUSED : this.activeView;
+      let targetView = this.activeView;
+      if (this.state === PAUSED) targetView = VIEWS.PAUSED;
+      else if (this.state === VICTORY) targetView = VIEWS.VICTORY;
+      else if (this.state === TIMEOUT) targetView = VIEWS.TIMEOUT;
+
+      if (targetView === VIEWS.VICTORY && el.victorySummary) {
+        const level = this.getCurrentLevel();
+        const total = this.cfg.LEVELS.length;
+        el.victorySummary.textContent =
+          `Level ${level.id} (${level.name}) charted! Actions: ${this.actionCount} · Time Left: ${this._formatTime(this.remainingTimeSec)} · Objectives: ${this.completedLevels.size}/${total}`;
+        if (el.nextLevelBtn) {
+          const hasNext = this.cfg.LEVELS.some((l) => l.id === level.id + 1);
+          el.nextLevelBtn.hidden = !hasNext;
+        }
+      }
 
       const viewMap = {
         [VIEWS.MAIN]: el.viewMain,
         [VIEWS.LEVELS]: el.viewLevels,
         [VIEWS.HOW_TO_PLAY]: el.viewHowTo,
         [VIEWS.CONTROLS]: el.viewControls,
-        [VIEWS.PAUSED]: el.viewPaused
+        [VIEWS.PAUSED]: el.viewPaused,
+        [VIEWS.VICTORY]: el.viewVictory,
+        [VIEWS.TIMEOUT]: el.viewTimeout
       };
 
       for (const [name, viewEl] of Object.entries(viewMap)) {
+        if (!viewEl) continue;
         const isCurrent = name === targetView;
         viewEl.hidden = !isCurrent;
         viewEl.classList.toggle('active', isCurrent);
@@ -837,6 +1017,9 @@
       el.hudHeading.textContent = `${headingDeg}°`;
       el.hudSpeed.textContent = `${speedKnots} kn`;
 
+      if (el.hudObjectives) {
+        el.hudObjectives.textContent = `${this.completedLevels.size} / ${this.cfg.LEVELS.length}`;
+      }
       if (el.hudSelected) {
         el.hudSelected.textContent = this.selectedObject ? this.selectedObject.label : 'None';
       }
@@ -845,13 +1028,19 @@
         el.hudFeedback.className = `feedback-value tone-${this.feedback.tone}`;
       }
 
-      const { TITLE, PAUSED } = this.cfg.GAME_STATES;
-      el.hudPauseBtn.disabled = this.state === TITLE;
+      const { TITLE, PAUSED, VICTORY, TIMEOUT } = this.cfg.GAME_STATES;
+      el.hudPauseBtn.disabled = this.state === TITLE || this.state === VICTORY || this.state === TIMEOUT;
       el.hudPauseBtn.textContent = this.state === PAUSED ? 'Resume' : 'Pause';
 
       if (this.state === TITLE) {
         el.hudInstructions.textContent =
           'Press Play to enter the sunken galleon. Align Horizon Mirrors to unlock the Safe Sea-Lane.';
+      } else if (this.state === VICTORY) {
+        el.hudInstructions.textContent =
+          `Route charted! Completed ${this.completedLevels.size}/${this.cfg.LEVELS.length} Safe Sea-Lane objectives.`;
+      } else if (this.state === TIMEOUT) {
+        el.hudInstructions.textContent =
+          'Time expired — click Restart (R) to chart this Safe Sea-Lane again.';
       } else if (this.state === PAUSED) {
         el.hudInstructions.textContent =
           'Voyage paused — click Resume, Restart (R), or press P / Esc to continue.';

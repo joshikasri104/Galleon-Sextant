@@ -43,6 +43,10 @@
           <span class="metric-label">Time</span>
           <span id="hud-timer" class="metric-value">01:30</span>
         </div>
+        <div class="hud-metric">
+          <span class="metric-label">Charted</span>
+          <span id="hud-objectives" class="metric-value">0 / 4</span>
+        </div>
         <div class="hud-controls">
           <button id="hud-pause-btn" type="button" class="hud-btn" disabled>Pause</button>
           <button id="hud-restart-btn" type="button" class="hud-btn">Restart</button>
@@ -166,6 +170,37 @@
               <button id="pause-sound-btn" type="button" class="secondary-btn" aria-pressed="true">Sound: ON</button>
               <button id="main-menu-btn" type="button" class="secondary-btn span-2">Main Menu</button>
             </div>
+          </div>
+        </section>
+
+        <!-- Victory / Route Charted View -->
+        <section id="view-victory" class="menu-card menu-view" aria-label="Safe Sea-Lane Charted" hidden>
+          <p class="overlay-kicker">Objective Complete</p>
+          <h2 class="section-heading">Safe Sea-Lane Charted!</h2>
+          <p id="victory-summary" class="overlay-subtitle">
+            Optical lock confirmed and safe sea-lane navigated cleanly.
+          </p>
+
+          <div class="menu-actions">
+            <button id="next-level-btn" type="button" class="primary-btn">Next Chamber</button>
+            <div class="menu-secondary-grid">
+              <button id="victory-restart-btn" type="button" class="secondary-btn">Replay Level</button>
+              <button id="victory-menu-btn" type="button" class="secondary-btn">Main Menu</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Timeout View -->
+        <section id="view-timeout" class="menu-card menu-view" aria-label="Time Expired" hidden>
+          <p class="overlay-kicker">Voyage Lost</p>
+          <h2 class="section-heading">Time Expired</h2>
+          <p class="overlay-subtitle">
+            The chamber current shifted before the Safe Sea-Lane could be charted.
+          </p>
+
+          <div class="menu-actions">
+            <button id="timeout-restart-btn" type="button" class="primary-btn">Retry Chamber</button>
+            <button id="timeout-menu-btn" type="button" class="secondary-btn">Main Menu</button>
           </div>
         </section>
       </div>

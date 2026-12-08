@@ -121,6 +121,9 @@
       if (scene.selectedObject) {
         GS.Sprites.drawSelectionHighlight(ctx, scene.selectedObject, scene.elapsedTime, false);
       }
+      if (scene.routeCharted) {
+        GS.Sprites.drawChartedConfirmation(ctx, scene.startPos, scene.waypoint, scene.elapsedTime);
+      }
       if (scene.feedbackRipple) {
         GS.Sprites.drawFeedbackRipple(ctx, scene.feedbackRipple);
       }

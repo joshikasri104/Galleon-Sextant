@@ -706,6 +706,51 @@
       }
 
       ctx.restore();
+    },
+
+    /**
+     * Draws a golden-emerald charted confirmation seal along the completed Safe Sea-Lane.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {{ x: number, y: number }} startPos
+     * @param {{ x: number, y: number }} waypoint
+     * @param {number} elapsedTime
+     */
+    drawChartedConfirmation(ctx, startPos, waypoint, elapsedTime) {
+      if (!startPos || !waypoint) return;
+      const mx = (startPos.x + waypoint.x) * 0.5;
+      const my = (startPos.y + waypoint.y) * 0.5;
+      const pulse = 1 + Math.sin(elapsedTime * 4) * 0.08;
+
+      ctx.save();
+      // Luminous confirmed route line
+      ctx.strokeStyle = 'rgba(125, 232, 178, 0.9)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(startPos.x, startPos.y);
+      ctx.lineTo(waypoint.x, waypoint.y);
+      ctx.stroke();
+
+      // Golden confirmation seal at waypoint
+      ctx.strokeStyle = '#e6c26e';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(waypoint.x, waypoint.y, 40 * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Route Charted ribbon banner at lane midpoint
+      ctx.fillStyle = 'rgba(8, 28, 42, 0.9)';
+      ctx.strokeStyle = '#7de8b2';
+      ctx.lineWidth = 2;
+      ctx.fillRect(mx - 108, my - 16, 216, 32);
+      ctx.strokeRect(mx - 108, my - 16, 216, 32);
+
+      ctx.fillStyle = '#7de8b2';
+      ctx.font = '700 12px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('SAFE SEA-LANE CHARTED', mx, my);
+
+      ctx.restore();
     }
   };
 

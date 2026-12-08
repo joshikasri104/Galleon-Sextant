@@ -20,14 +20,18 @@
     GAME_STATES: Object.freeze({
       TITLE: 'TITLE',
       PLAYING: 'PLAYING',
-      PAUSED: 'PAUSED'
+      PAUSED: 'PAUSED',
+      VICTORY: 'VICTORY',
+      TIMEOUT: 'TIMEOUT'
     }),
     MENU_VIEWS: Object.freeze({
       MAIN: 'MAIN',
       LEVELS: 'LEVELS',
       HOW_TO_PLAY: 'HOW_TO_PLAY',
       CONTROLS: 'CONTROLS',
-      PAUSED: 'PAUSED'
+      PAUSED: 'PAUSED',
+      VICTORY: 'VICTORY',
+      TIMEOUT: 'TIMEOUT'
     }),
     LEVELS: Object.freeze([
       Object.freeze({
@@ -200,7 +204,8 @@
     SEXTANT_THRESHOLDS: Object.freeze({
       ALIGNED_DEG: 12,
       CLOSE_DEG: 35,
-      LANE_HALF_WIDTH: 95
+      LANE_HALF_WIDTH: 95,
+      WAYPOINT_ARRIVAL_RADIUS: 48
     }),
     WIND: Object.freeze({
       ANGLE_RAD: Math.PI / 4,
