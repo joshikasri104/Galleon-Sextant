@@ -247,20 +247,35 @@
     },
 
     /**
-     * Draws an angled brass-framed horizon mirror pedestal for optical alignment.
+     * Draws an angled brass-framed horizon mirror pedestal with live angle & alignment state.
      * @param {CanvasRenderingContext2D} ctx
-     * @param {{ x: number, y: number, w: number, h: number, angleRad?: number }} mirror
+     * @param {{ x: number, y: number, w: number, h: number, angleRad?: number, id?: number }} mirror
      * @param {number} elapsedTime
      * @param {Object} colors
+     * @param {{ angleDeg?: number, hit?: boolean, aligned?: boolean }} [mirrorState]
      */
-    drawHorizonMirror(ctx, mirror, elapsedTime, colors) {
+    drawHorizonMirror(ctx, mirror, elapsedTime, colors, mirrorState = null) {
       const cx = mirror.x + mirror.w * 0.5;
       const cy = mirror.y + mirror.h * 0.5;
       const angle = typeof mirror.angleRad === 'number' ? mirror.angleRad : -0.45;
       const glint = 0.55 + Math.sin(elapsedTime * 2.4 + cx * 0.01) * 0.25;
+      const deg =
+        mirrorState && typeof mirrorState.angleDeg === 'number'
+          ? mirrorState.angleDeg
+          : Math.round(((angle * 180) / Math.PI + 360) % 360);
 
       ctx.save();
       ctx.translate(cx, cy);
+
+      if (mirrorState && (mirrorState.aligned || mirrorState.hit)) {
+        ctx.strokeStyle = mirrorState.aligned
+          ? 'rgba(125, 232, 178, 0.72)'
+          : 'rgba(244, 200, 104, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 25, 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
       // Timber mounting bracket / pedestal base
       ctx.fillStyle = colors.WOOD_HIGHLIGHT;
@@ -272,7 +287,7 @@
       // Brass swivel mirror plate
       ctx.rotate(angle);
       ctx.fillStyle = `rgba(176, 236, 255, ${glint.toFixed(2)})`;
-      ctx.strokeStyle = colors.BEACON_GOLD;
+      ctx.strokeStyle = mirrorState && mirrorState.aligned ? '#7de8b2' : colors.BEACON_GOLD;
       ctx.lineWidth = 3;
       ctx.fillRect(-18, -5, 36, 10);
       ctx.strokeRect(-18, -5, 36, 10);
@@ -285,6 +300,15 @@
       ctx.lineTo(11, -1.5);
       ctx.stroke();
 
+      ctx.restore();
+
+      // Angle readout beneath mirror
+      ctx.save();
+      ctx.fillStyle = mirrorState && mirrorState.aligned ? '#7de8b2' : colors.BEACON_GOLD;
+      ctx.font = '600 10px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      const prefix = mirror.id ? `M${mirror.id}: ` : '';
+      ctx.fillText(`${prefix}${String(deg).padStart(3, '0')}°`, cx, cy + 32);
       ctx.restore();
     },
 
@@ -480,6 +504,58 @@
       ctx.beginPath();
       ctx.arc(ripple.x, ripple.y, radius, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.restore();
+    },
+
+    /**
+     * Draws the brass sighting emitter and live optical reflection segments.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {{ x: number, y: number }} emitterPos
+     * @param {{ aligned: boolean, segments: Array<Object> }} trace
+     * @param {Object} colors
+     */
+    drawSextantBeam(ctx, emitterPos, trace, colors) {
+      if (!emitterPos || !trace) return;
+      ctx.save();
+
+      // Brass sighting emitter ring at deck anchor
+      ctx.fillStyle = trace.aligned ? '#7de8b2' : colors.BEACON_GOLD;
+      ctx.strokeStyle = '#1b242c';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(emitterPos.x, emitterPos.y, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      for (const seg of trace.segments || []) {
+        ctx.save();
+        if (trace.aligned) {
+          ctx.strokeStyle = 'rgba(125, 232, 178, 0.88)';
+          ctx.lineWidth = 3;
+          ctx.setLineDash([]);
+        } else if (seg.hit) {
+          ctx.strokeStyle = 'rgba(244, 200, 104, 0.78)';
+          ctx.lineWidth = 2.4;
+          ctx.setLineDash([]);
+        } else {
+          ctx.strokeStyle = 'rgba(242, 132, 130, 0.72)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([7, 6]);
+        }
+
+        ctx.beginPath();
+        ctx.moveTo(seg.x1, seg.y1);
+        ctx.lineTo(seg.x2, seg.y2);
+        ctx.stroke();
+
+        // Impact spark at segment endpoint
+        ctx.fillStyle = seg.hit ? '#ffe59c' : '#f28482';
+        ctx.beginPath();
+        ctx.arc(seg.x2, seg.y2, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
       ctx.restore();
     }
   };

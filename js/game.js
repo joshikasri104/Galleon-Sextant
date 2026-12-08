@@ -23,6 +23,7 @@
       this.remainingTimeSec = this.cfg.LEVELS[0].timeLimitSec;
       this.horizonMirrors = [];
       this.movingShoals = [];
+      this.sextantTrace = null;
       this.selectedObject = null;
       this.hoveredObject = null;
       this.feedback = { text: 'Ready to dive.', tone: 'neutral', ripple: null };
@@ -142,10 +143,11 @@
       if (this.selectedObject.kind === 'mirror') {
         const mirror = this.selectedObject.ref;
         mirror.angleRad = this._normalizeAngle(mirror.angleRad + dir * (Math.PI / 12));
+        this._recomputeSextantAlignment();
         this.sound.playClick();
         this._setFeedback(
-          `Rotated ${this.selectedObject.label} to ${this._angleDegLabel(mirror.angleRad)}°.`,
-          'good'
+          `Rotated ${this.selectedObject.label} to ${this._angleDegLabel(mirror.angleRad)}° (${this.sextantTrace.statusLabel}).`,
+          this.sextantTrace.aligned ? 'good' : 'info'
         );
       } else if (this.selectedObject.kind === 'sextant') {
         this.waypoint.armOffset = (this.waypoint.armOffset || 0) + dir * 0.2;
@@ -222,20 +224,50 @@
       this._syncSoundButtons();
     }
 
+    /**
+     * Evaluates sextant optical lock from live mirror reflections and vessel heading.
+     * @returns {{ label: string, statusClass: string, opticalAligned: boolean, deltaDeg: number }}
+     */
     getSextantAlignment() {
+      const trace = this._recomputeSextantAlignment();
       const deltaDeg = this.galleon.getBearingDeltaDegrees(this.waypoint);
-      const { ALIGNED_DEG, CLOSE_DEG } = this.cfg.SEXTANT_THRESHOLDS;
 
-      if (deltaDeg <= ALIGNED_DEG) {
-        return { label: `ALIGNED (±${Math.round(deltaDeg)}°)`, statusClass: 'aligned', deltaDeg };
+      if (!trace.aligned) {
+        return {
+          label: trace.statusLabel,
+          statusClass: trace.statusClass,
+          opticalAligned: false,
+          deltaDeg: trace.errorDeg
+        };
       }
-      if (deltaDeg <= CLOSE_DEG) {
-        return { label: `CLOSE (±${Math.round(deltaDeg)}°)`, statusClass: 'close', deltaDeg };
+
+      if (deltaDeg <= this.cfg.SEXTANT_THRESHOLDS.ALIGNED_DEG) {
+        return {
+          label: `ALIGNED (±${Math.round(deltaDeg)}°)`,
+          statusClass: 'aligned',
+          opticalAligned: true,
+          deltaDeg
+        };
       }
-      return { label: `OFF (${Math.round(deltaDeg)}°)`, statusClass: 'misaligned', deltaDeg };
+
+      return {
+        label: `OPTICAL LOCK · STEER (${Math.round(deltaDeg)}°)`,
+        statusClass: 'close',
+        opticalAligned: true,
+        deltaDeg
+      };
     }
 
+    /**
+     * Computes Safe Sea-Lane progress [0, 100] gated on live sextant optical alignment.
+     * @returns {number}
+     */
     getSafeLaneProgress() {
+      const trace = this.sextantTrace || this._recomputeSextantAlignment();
+      if (!trace.aligned) {
+        return 0;
+      }
+
       const level = this.getCurrentLevel();
       const start = level.startPos;
       const end = level.waypoint;
@@ -255,6 +287,24 @@
         distFromLane <= halfWidth ? 1 : Math.max(0.25, 1 - (distFromLane - halfWidth) / 180);
 
       return Math.round(clampedT * laneFactor * 100);
+    }
+
+    /**
+     * Recomputes the optical reflection chain using current mirror angles and obstacles.
+     * @returns {Object}
+     */
+    _recomputeSextantAlignment() {
+      const level = this.getCurrentLevel();
+      const env = level.environment || {};
+      const obstacles = [...(env.brokenStructures || []), ...(env.cannonBallasts || [])];
+      this.sextantTrace = GS.SextantSystem.traceAlignment(
+        level.startPos,
+        this.horizonMirrors,
+        this.waypoint,
+        obstacles,
+        this.cfg.PLAY_AREA
+      );
+      return this.sextantTrace;
     }
 
     /**
@@ -369,9 +419,10 @@
         if (Math.hypot(pt.x - cx, pt.y - cy) >= 12) {
           this._draggingMirror.angleRad = this._normalizeAngle(Math.atan2(pt.y - cy, pt.x - cx));
           this._dragRotated = true;
+          this._recomputeSextantAlignment();
           this._setFeedback(
-            `Rotating ${this._draggingMirror.label}: ${this._angleDegLabel(this._draggingMirror.angleRad)}°`,
-            'good'
+            `Rotating ${this._draggingMirror.label}: ${this._angleDegLabel(this._draggingMirror.angleRad)}° (${this.sextantTrace.statusLabel})`,
+            this.sextantTrace.aligned ? 'good' : 'info'
           );
           this._syncHud();
         }
@@ -393,13 +444,21 @@
 
       if (this._dragRotated) {
         this.actionCount += 1;
+        this._recomputeSextantAlignment();
         this.sound.playClick();
-        this._setFeedback(`Set ${mirror.label} to ${this._angleDegLabel(mirror.angleRad)}°.`, 'good');
+        this._setFeedback(
+          `Set ${mirror.label} to ${this._angleDegLabel(mirror.angleRad)}° (${this.sextantTrace.statusLabel}).`,
+          this.sextantTrace.aligned ? 'good' : 'info'
+        );
       } else if (this._wasAlreadySelectedOnDown) {
         mirror.angleRad = this._normalizeAngle(mirror.angleRad + Math.PI / 12);
         this.actionCount += 1;
+        this._recomputeSextantAlignment();
         this.sound.playClick();
-        this._setFeedback(`Rotated ${mirror.label} to ${this._angleDegLabel(mirror.angleRad)}°.`, 'good');
+        this._setFeedback(
+          `Rotated ${mirror.label} to ${this._angleDegLabel(mirror.angleRad)}° (${this.sextantTrace.statusLabel}).`,
+          this.sextantTrace.aligned ? 'good' : 'info'
+        );
       }
       this._syncHud();
     }
@@ -416,7 +475,8 @@
         level.waypoint.label
       );
       const env = level.environment || {};
-      this.horizonMirrors = (env.horizonMirrors || []).map((m, idx) => ({
+      const mirrorSpecs = env.horizonMirrors || [];
+      this.horizonMirrors = mirrorSpecs.map((m, idx) => ({
         x: m.x,
         y: m.y,
         w: m.w,
@@ -425,6 +485,17 @@
         id: idx + 1,
         label: `Horizon Mirror #${idx + 1}`
       }));
+
+      // Offset initial angles cleanly from exact reflection angles so every level starts genuinely uncalibrated.
+      if (this.horizonMirrors.length >= 2) {
+        const c1 = GS.SextantSystem.getMirrorCenter(this.horizonMirrors[0]);
+        const c2 = GS.SextantSystem.getMirrorCenter(this.horizonMirrors[1]);
+        const ideal1 = GS.SextantSystem.computeIdealMirrorAngle(level.startPos, c1, c2);
+        const ideal2 = GS.SextantSystem.computeIdealMirrorAngle(c1, c2, level.waypoint);
+        this.horizonMirrors[0].angleRad = this._normalizeAngle(ideal1 - Math.PI / 6);
+        this.horizonMirrors[1].angleRad = this._normalizeAngle(ideal2 + Math.PI / 4);
+      }
+
       this.movingShoals = (env.movingShoals || []).map((spec) => new GS.MovingShoal(spec));
       this.selectedObject = null;
       this.hoveredObject = null;
@@ -433,6 +504,7 @@
       this.remainingTimeSec = level.timeLimitSec;
       const idx = this.cfg.GRAVITY_DIRECTIONS.findIndex((g) => g.id === level.initialGravity);
       this.gravityIndex = idx >= 0 ? idx : 0;
+      this._recomputeSextantAlignment();
     }
 
     _bindEvents() {
@@ -596,6 +668,7 @@
         startPos: level.startPos,
         environment: renderEnv,
         movingShoals: this.movingShoals,
+        sextantTrace: this.sextantTrace,
         selectedObject: this.selectedObject,
         hoveredObject: this.hoveredObject,
         feedbackRipple: this.feedback.ripple,
@@ -669,19 +742,19 @@
 
       if (this.state === TITLE) {
         el.hudInstructions.textContent =
-          'Press Play to enter the sunken galleon. W/S Trim · A/D Steer · G Shift Gravity.';
+          'Press Play to enter the sunken galleon. Align Horizon Mirrors to unlock the Safe Sea-Lane.';
       } else if (this.state === PAUSED) {
         el.hudInstructions.textContent =
           'Voyage paused — click Resume, Restart (R), or press P / Esc to continue.';
-      } else if (this.selectedObject && this.selectedObject.kind === 'mirror') {
+      } else if (!alignment.opticalAligned) {
         el.hudInstructions.textContent =
-          `${this.selectedObject.label} active — Click/Drag or press Q / E to rotate. W/S/A/D moves vessel.`;
+          'Rotate Horizon Mirrors (Click/Drag or Q/E) until the sighting beam locks onto the Sextant.';
       } else if (alignment.statusClass === 'aligned') {
         el.hudInstructions.textContent =
-          `Sextant ALIGNED with ${level.waypoint.label} — hold steady inside the Safe Sea-Lane!`;
+          `Sextant ALIGNED & Safe Sea-Lane ACTIVE — pilot along the lane to ${level.waypoint.label}!`;
       } else {
         el.hudInstructions.textContent =
-          `Steer with W/A/S/D, click Horizon Mirrors to rotate, press G for gravity, R to restart.`;
+          `Optical Lock achieved! Steer toward ${level.waypoint.label} along the Safe Sea-Lane.`;
       }
     }
 

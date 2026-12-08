@@ -88,8 +88,18 @@
       this._drawWoodenCabinInterior(scene.elapsedTime);
       this._drawNauticalProps(scene.elapsedTime);
       this._drawPlayAreaFrame();
-      this._drawSafeSeaLane(scene.startPos, scene.waypoint);
-      this._drawEnvironmentSprites(scene.environment, scene.movingShoals, scene.elapsedTime);
+      this._drawSafeSeaLane(
+        scene.startPos,
+        scene.waypoint,
+        Boolean(scene.sextantTrace && scene.sextantTrace.aligned)
+      );
+      GS.Sprites.drawSextantBeam(ctx, scene.startPos, scene.sextantTrace, this.cfg.COLORS);
+      this._drawEnvironmentSprites(
+        scene.environment,
+        scene.movingShoals,
+        scene.elapsedTime,
+        scene.sextantTrace
+      );
       this._drawUnderwaterParticles(scene.windAngle);
       this._drawWaypoint(scene.waypoint, scene.galleon, scene.elapsedTime);
       this._drawWake(scene.galleon.wake);
@@ -516,10 +526,11 @@
       ctx.restore();
     }
 
-    _drawEnvironmentSprites(environment, movingShoals, elapsedTime) {
+    _drawEnvironmentSprites(environment, movingShoals, elapsedTime, sextantTrace) {
       const { ctx } = this;
       const { COLORS } = this.cfg;
       const env = environment || {};
+      const mirrorStates = (sextantTrace && sextantTrace.mirrorStates) || [];
 
       for (const rig of env.rigging || []) {
         GS.Sprites.drawNauticalRigging(ctx, rig, elapsedTime, COLORS);
@@ -530,22 +541,25 @@
       for (const obj of env.cannonBallasts || []) {
         GS.Sprites.drawCannonBallast(ctx, obj, COLORS);
       }
-      for (const mirror of env.horizonMirrors || []) {
-        GS.Sprites.drawHorizonMirror(ctx, mirror, elapsedTime, COLORS);
+      const mirrors = env.horizonMirrors || [];
+      for (let i = 0; i < mirrors.length; i += 1) {
+        GS.Sprites.drawHorizonMirror(ctx, mirrors[i], elapsedTime, COLORS, mirrorStates[i] || null);
       }
       for (const shoal of movingShoals || []) {
         GS.Sprites.drawMovingShoal(ctx, shoal, elapsedTime);
       }
     }
 
-    _drawSafeSeaLane(startPos, waypoint) {
+    _drawSafeSeaLane(startPos, waypoint, isUnlocked = false) {
       if (!startPos || !waypoint) return;
       const { ctx } = this;
       const laneWidth = this.cfg.SEXTANT_THRESHOLDS.LANE_HALF_WIDTH * 1.1;
 
       ctx.save();
       ctx.lineCap = 'round';
-      ctx.strokeStyle = 'rgba(82, 183, 136, 0.12)';
+      ctx.strokeStyle = isUnlocked
+        ? 'rgba(125, 232, 178, 0.2)'
+        : 'rgba(158, 179, 200, 0.06)';
       ctx.lineWidth = laneWidth;
       ctx.beginPath();
       ctx.moveTo(startPos.x, startPos.y);
@@ -553,8 +567,10 @@
       ctx.stroke();
 
       ctx.setLineDash([10, 10]);
-      ctx.strokeStyle = 'rgba(125, 232, 178, 0.32)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = isUnlocked
+        ? 'rgba(125, 232, 178, 0.65)'
+        : 'rgba(158, 179, 200, 0.2)';
+      ctx.lineWidth = isUnlocked ? 2.5 : 1.5;
       ctx.beginPath();
       ctx.moveTo(startPos.x, startPos.y);
       ctx.lineTo(waypoint.x, waypoint.y);
@@ -611,10 +627,11 @@
       ctx.restore();
     }
 
-    _drawEnvironmentSprites(environment, movingShoals, elapsedTime) {
+    _drawEnvironmentSprites(environment, movingShoals, elapsedTime, sextantTrace) {
       const { ctx } = this;
       const { COLORS } = this.cfg;
       const env = environment || {};
+      const mirrorStates = (sextantTrace && sextantTrace.mirrorStates) || [];
 
       for (const rig of env.rigging || []) {
         GS.Sprites.drawNauticalRigging(ctx, rig, elapsedTime, COLORS);
@@ -625,22 +642,25 @@
       for (const obj of env.cannonBallasts || []) {
         GS.Sprites.drawCannonBallast(ctx, obj, COLORS);
       }
-      for (const mirror of env.horizonMirrors || []) {
-        GS.Sprites.drawHorizonMirror(ctx, mirror, elapsedTime, COLORS);
+      const mirrors = env.horizonMirrors || [];
+      for (let i = 0; i < mirrors.length; i += 1) {
+        GS.Sprites.drawHorizonMirror(ctx, mirrors[i], elapsedTime, COLORS, mirrorStates[i] || null);
       }
       for (const shoal of movingShoals || []) {
         GS.Sprites.drawMovingShoal(ctx, shoal, elapsedTime);
       }
     }
 
-    _drawSafeSeaLane(startPos, waypoint) {
+    _drawSafeSeaLane(startPos, waypoint, isUnlocked = false) {
       if (!startPos || !waypoint) return;
       const { ctx } = this;
       const laneWidth = this.cfg.SEXTANT_THRESHOLDS.LANE_HALF_WIDTH * 1.1;
 
       ctx.save();
       ctx.lineCap = 'round';
-      ctx.strokeStyle = 'rgba(82, 183, 136, 0.12)';
+      ctx.strokeStyle = isUnlocked
+        ? 'rgba(125, 232, 178, 0.2)'
+        : 'rgba(158, 179, 200, 0.06)';
       ctx.lineWidth = laneWidth;
       ctx.beginPath();
       ctx.moveTo(startPos.x, startPos.y);
@@ -648,8 +668,10 @@
       ctx.stroke();
 
       ctx.setLineDash([10, 10]);
-      ctx.strokeStyle = 'rgba(125, 232, 178, 0.32)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = isUnlocked
+        ? 'rgba(125, 232, 178, 0.65)'
+        : 'rgba(158, 179, 200, 0.2)';
+      ctx.lineWidth = isUnlocked ? 2.5 : 1.5;
       ctx.beginPath();
       ctx.moveTo(startPos.x, startPos.y);
       ctx.lineTo(waypoint.x, waypoint.y);
