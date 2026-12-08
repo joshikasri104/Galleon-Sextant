@@ -4,56 +4,84 @@
   const GS = (global.GalleonSextant = global.GalleonSextant || {});
 
   /**
-   * Tracks keyboard state and exposes normalized helm/sail actions.
+   * Manages keyboard and canvas pointer/mouse input, translating screen coordinates
+   * to logical 1280x720 world coordinates.
    */
   class InputManager {
-    constructor() {
+    constructor(canvas, config) {
+      this.canvas = canvas;
+      this.cfg = config || GS.CONFIG;
       this.keysDown = new Set();
+      this.pointer = { x: 0, y: 0, isDown: false };
+
       this._pauseListeners = [];
+      this._restartListeners = [];
       this._soundListeners = [];
       this._gravityListeners = [];
+      this._rotateListeners = [];
       this._actionListeners = [];
+      this._pointerDownListeners = [];
+      this._pointerMoveListeners = [];
+      this._pointerUpListeners = [];
+
       this._onKeyDown = this._handleKeyDown.bind(this);
       this._onKeyUp = this._handleKeyUp.bind(this);
       this._onBlur = this._handleBlur.bind(this);
       this._onWheel = this._handleWheel.bind(this);
+      this._onMouseDown = this._handleMouseDown.bind(this);
+      this._onMouseMove = this._handleMouseMove.bind(this);
+      this._onMouseUp = this._handleMouseUp.bind(this);
 
       global.addEventListener('keydown', this._onKeyDown);
       global.addEventListener('keyup', this._onKeyUp);
       global.addEventListener('blur', this._onBlur);
       global.addEventListener('wheel', this._onWheel, { passive: false });
+
+      if (this.canvas) {
+        this.canvas.addEventListener('mousedown', this._onMouseDown);
+        this.canvas.addEventListener('mousemove', this._onMouseMove);
+      }
+      global.addEventListener('mouseup', this._onMouseUp);
     }
 
-    /**
-     * Registers a callback triggered when the user presses a pause key.
-     * @param {Function} callback
-     */
     onPauseToggle(callback) {
       this._pauseListeners.push(callback);
     }
 
-    /**
-     * Registers a callback triggered when the user presses the mute toggle key.
-     * @param {Function} callback
-     */
+    onRestart(callback) {
+      this._restartListeners.push(callback);
+    }
+
     onSoundToggle(callback) {
       this._soundListeners.push(callback);
     }
 
-    /**
-     * Registers a callback triggered when the user shifts gravity direction (KeyG).
-     * @param {Function} callback
-     */
     onGravityShift(callback) {
       this._gravityListeners.push(callback);
     }
 
     /**
-     * Registers a callback triggered on discrete gameplay control actions.
+     * Registers a callback for keyboard rotation (-1 CCW via Q, +1 CW via E).
      * @param {Function} callback
      */
+    onRotate(callback) {
+      this._rotateListeners.push(callback);
+    }
+
     onAction(callback) {
       this._actionListeners.push(callback);
+    }
+
+    onPointerDown(callback) {
+      this._pointerDownListeners.push(callback);
+    }
+
+    onPointerMove(callback) {
+      this._pointerMoveListeners.push(callback);
+    }
+
+    onPointerUp(callback) {
+      this._pointerUpListeners.push(callback);
     }
 
     /**
@@ -85,13 +113,34 @@
     }
 
     /**
-     * Releases all tracked keys and detaches DOM listeners.
+     * Converts client/viewport coordinates to logical 1280x720 canvas coordinates.
+     * @param {number} clientX
+     * @param {number} clientY
+     * @returns {{ x: number, y: number }}
      */
+    clientToWorld(clientX, clientY) {
+      if (!this.canvas || !this.canvas.getBoundingClientRect) {
+        return { x: clientX, y: clientY };
+      }
+      const rect = this.canvas.getBoundingClientRect();
+      const width = rect.width > 0 ? rect.width : this.cfg.WORLD_WIDTH;
+      const height = rect.height > 0 ? rect.height : this.cfg.WORLD_HEIGHT;
+      return {
+        x: ((clientX - rect.left) / width) * this.cfg.WORLD_WIDTH,
+        y: ((clientY - rect.top) / height) * this.cfg.WORLD_HEIGHT
+      };
+    }
+
     destroy() {
       global.removeEventListener('keydown', this._onKeyDown);
       global.removeEventListener('keyup', this._onKeyUp);
       global.removeEventListener('blur', this._onBlur);
       global.removeEventListener('wheel', this._onWheel);
+      if (this.canvas) {
+        this.canvas.removeEventListener('mousedown', this._onMouseDown);
+        this.canvas.removeEventListener('mousemove', this._onMouseMove);
+      }
+      global.removeEventListener('mouseup', this._onMouseUp);
       this.keysDown.clear();
     }
 
@@ -111,46 +160,40 @@
         event.preventDefault();
       }
 
-      if (!event.repeat && (event.code === 'KeyP' || event.code === 'Escape')) {
-        for (const listener of this._pauseListeners) {
-          listener();
+      if (!event.repeat) {
+        if (event.code === 'KeyP' || event.code === 'Escape') {
+          this._emit(this._pauseListeners);
+        } else if (event.code === 'KeyR') {
+          this._emit(this._restartListeners);
+        } else if (event.code === 'KeyM') {
+          this._emit(this._soundListeners);
+        } else if (event.code === 'KeyG') {
+          this._emit(this._gravityListeners);
+        } else if (event.code === 'KeyQ') {
+          this._emit(this._rotateListeners, -1);
+        } else if (event.code === 'KeyE') {
+          this._emit(this._rotateListeners, 1);
         }
-      }
 
-      if (!event.repeat && event.code === 'KeyM') {
-        for (const listener of this._soundListeners) {
-          listener();
-        }
-      }
-
-      if (!event.repeat && event.code === 'KeyG') {
-        for (const listener of this._gravityListeners) {
-          listener();
-        }
-      }
-
-      const actionKeys = [
-        'KeyW',
-        'KeyA',
-        'KeyS',
-        'KeyD',
-        'ArrowUp',
-        'ArrowDown',
-        'ArrowLeft',
-        'ArrowRight',
-        'KeyG'
-      ];
-      if (!event.repeat && actionKeys.includes(event.code)) {
-        for (const listener of this._actionListeners) {
-          listener(event.code);
+        const actionKeys = [
+          'KeyW',
+          'KeyA',
+          'KeyS',
+          'KeyD',
+          'ArrowUp',
+          'ArrowDown',
+          'ArrowLeft',
+          'ArrowRight',
+          'KeyG',
+          'KeyQ',
+          'KeyE'
+        ];
+        if (actionKeys.includes(event.code)) {
+          this._emit(this._actionListeners, event.code);
         }
       }
 
       this.keysDown.add(event.code);
-    }
-
-    _handleWheel(event) {
-      event.preventDefault();
     }
 
     _handleKeyUp(event) {
@@ -159,6 +202,42 @@
 
     _handleBlur() {
       this.keysDown.clear();
+      this.pointer.isDown = false;
+    }
+
+    _handleWheel(event) {
+      event.preventDefault();
+    }
+
+    _handleMouseDown(event) {
+      if (typeof event.button === 'number' && event.button !== 0) return;
+      const worldPt = this.clientToWorld(event.clientX, event.clientY);
+      this.pointer.x = worldPt.x;
+      this.pointer.y = worldPt.y;
+      this.pointer.isDown = true;
+      this._emit(this._pointerDownListeners, worldPt);
+    }
+
+    _handleMouseMove(event) {
+      const worldPt = this.clientToWorld(event.clientX, event.clientY);
+      this.pointer.x = worldPt.x;
+      this.pointer.y = worldPt.y;
+      this._emit(this._pointerMoveListeners, worldPt);
+    }
+
+    _handleMouseUp(event) {
+      if (!this.pointer.isDown) return;
+      const worldPt = this.clientToWorld(event.clientX, event.clientY);
+      this.pointer.x = worldPt.x;
+      this.pointer.y = worldPt.y;
+      this.pointer.isDown = false;
+      this._emit(this._pointerUpListeners, worldPt);
+    }
+
+    _emit(listeners, payload) {
+      for (const listener of listeners) {
+        listener(payload);
+      }
     }
   }
 

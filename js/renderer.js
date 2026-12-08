@@ -94,6 +94,15 @@
       this._drawWaypoint(scene.waypoint, scene.galleon, scene.elapsedTime);
       this._drawWake(scene.galleon.wake);
       this._drawGalleon(scene.galleon);
+      if (scene.hoveredObject && (!scene.selectedObject || scene.hoveredObject.ref !== scene.selectedObject.ref)) {
+        GS.Sprites.drawSelectionHighlight(ctx, scene.hoveredObject, scene.elapsedTime, true);
+      }
+      if (scene.selectedObject) {
+        GS.Sprites.drawSelectionHighlight(ctx, scene.selectedObject, scene.elapsedTime, false);
+      }
+      if (scene.feedbackRipple) {
+        GS.Sprites.drawFeedbackRipple(ctx, scene.feedbackRipple);
+      }
       this._drawCompassRose(
         w - 146,
         h - 134,

@@ -43,6 +43,8 @@
       hudLaneProgress: document.getElementById('hud-lane-progress'),
       hudLaneBar: document.getElementById('hud-lane-bar'),
       hudInstructions: document.getElementById('hud-instructions'),
+      hudSelected: document.getElementById('hud-selected'),
+      hudFeedback: document.getElementById('hud-feedback'),
       hudHeading: document.getElementById('hud-heading'),
       hudSpeed: document.getElementById('hud-speed')
     };

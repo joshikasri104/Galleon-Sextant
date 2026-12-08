@@ -186,9 +186,9 @@
      * @param {Object} colors
      */
     drawSextantMechanism(ctx, sextant, elapsedTime, colors) {
-      const { x, y, label = 'Sextant', pulsePhase = elapsedTime * 2 } = sextant;
+      const { x, y, label = 'Sextant', pulsePhase = elapsedTime * 2, armOffset = 0 } = sextant;
       const pulse = 1 + Math.sin(pulsePhase) * 0.1;
-      const armSweep = Math.sin(elapsedTime * 0.9) * 0.22;
+      const armSweep = Math.sin(elapsedTime * 0.9) * 0.12 + armOffset;
 
       ctx.save();
       ctx.translate(x, y);
@@ -428,6 +428,58 @@
         ctx.restore();
       }
 
+      ctx.restore();
+    },
+
+    /**
+     * Draws an animated highlight ring and corner brackets around an active or hovered object.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {{ kind: string, ref: Object }} selection
+     * @param {number} elapsedTime
+     * @param {boolean} [isHover]
+     */
+    drawSelectionHighlight(ctx, selection, elapsedTime, isHover = false) {
+      if (!selection || !selection.ref) return;
+      const ref = selection.ref;
+      const pulse = 3 + Math.sin(elapsedTime * 5) * 2;
+      const strokeColor = isHover ? 'rgba(143, 224, 240, 0.7)' : '#7de8b2';
+
+      ctx.save();
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = isHover ? 1.8 : 2.6;
+      ctx.setLineDash(isHover ? [5, 5] : []);
+
+      if (selection.kind === 'mirror') {
+        const pad = isHover ? 6 : 8 + pulse * 0.4;
+        ctx.strokeRect(ref.x - pad, ref.y - pad, ref.w + pad * 2, ref.h + pad * 2);
+      } else {
+        const radius = (selection.kind === 'sextant' ? 34 : 32) + (isHover ? 0 : pulse * 0.5);
+        ctx.beginPath();
+        ctx.arc(ref.x, ref.y, radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    },
+
+    /**
+     * Draws a brief interaction feedback ripple at the clicked world point.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {{ x: number, y: number, color: string, ttl: number, maxTtl: number }} ripple
+     */
+    drawFeedbackRipple(ctx, ripple) {
+      if (!ripple || ripple.ttl <= 0) return;
+      const progress = 1 - ripple.ttl / ripple.maxTtl;
+      const radius = 8 + progress * 28;
+      const alpha = Math.max(0, ripple.ttl / ripple.maxTtl);
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = ripple.color || '#7de8b2';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(ripple.x, ripple.y, radius, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.restore();
     }
   };

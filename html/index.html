@@ -141,9 +141,10 @@
             <li><span><kbd>W</kbd> / <kbd>↑</kbd></span><span>Unfurl sails (accelerate)</span></li>
             <li><span><kbd>S</kbd> / <kbd>↓</kbd></span><span>Reef sails (slow down)</span></li>
             <li><span><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd></span><span>Steer helm port &amp; starboard</span></li>
+            <li><span>Mouse Click / Drag</span><span>Select mechanism &amp; rotate mirrors</span></li>
+            <li><span><kbd>Q</kbd> / <kbd>E</kbd></span><span>Rotate selected mirror / sextant</span></li>
             <li><span><kbd>G</kbd></span><span>Shift gravity direction</span></li>
-            <li><span><kbd>P</kbd> or <kbd>Esc</kbd></span><span>Pause / Resume game</span></li>
-            <li><span><kbd>M</kbd></span><span>Toggle Sound ON / OFF</span></li>
+            <li><span><kbd>P</kbd> / <kbd>Esc</kbd> · <kbd>R</kbd> · <kbd>M</kbd></span><span>Pause · Restart · Sound toggle</span></li>
           </ul>
 
           <div class="view-footer">
@@ -181,7 +182,10 @@
       </div>
 
       <div class="instructions-strip">
-        <span class="metric-label">Instructions</span>
+        <div class="feedback-row">
+          <span class="metric-label">Active: <strong id="hud-selected">None</strong></span>
+          <span id="hud-feedback" class="feedback-value tone-neutral">Ready to dive.</span>
+        </div>
         <span id="hud-instructions" class="instructions-text">
           Press Play to enter the sunken galleon. W/S Trim · A/D Steer · G Shift Gravity.
         </span>

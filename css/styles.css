@@ -201,8 +201,49 @@ body {
 .instructions-strip {
   display: flex;
   flex-direction: column;
+  gap: 0.14rem;
   flex: 1 1 auto;
   min-width: 0;
+}
+
+.feedback-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+#hud-selected {
+  color: var(--accent-gold);
+  font-weight: 700;
+}
+
+.feedback-value {
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.feedback-value.tone-neutral {
+  color: var(--text-muted);
+}
+
+.feedback-value.tone-info {
+  color: var(--accent-gold);
+}
+
+.feedback-value.tone-good {
+  color: var(--status-good);
+}
+
+.feedback-value.tone-warn {
+  color: var(--status-warn);
+}
+
+.feedback-value.tone-bad {
+  color: var(--status-bad);
 }
 
 .instructions-text {
