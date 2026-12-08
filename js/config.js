@@ -22,6 +22,55 @@
       PLAYING: 'PLAYING',
       PAUSED: 'PAUSED'
     }),
+    MENU_VIEWS: Object.freeze({
+      MAIN: 'MAIN',
+      LEVELS: 'LEVELS',
+      HOW_TO_PLAY: 'HOW_TO_PLAY',
+      CONTROLS: 'CONTROLS',
+      PAUSED: 'PAUSED'
+    }),
+    LEVELS: Object.freeze([
+      Object.freeze({
+        id: 1,
+        name: 'Stern Gallery',
+        subtitle: 'Calibrate your brass sextant beneath the sunlit stern windows.',
+        depthMeters: 42,
+        currentAngleRad: Math.PI / 4,
+        currentKnots: 12,
+        waypoint: Object.freeze({ x: 940, y: 210, label: 'Polaris Sighting' }),
+        unlockedByDefault: true
+      }),
+      Object.freeze({
+        id: 2,
+        name: 'Chartroom Reef',
+        subtitle: 'Navigate stronger cross-currents around the sunken chart table.',
+        depthMeters: 56,
+        currentAngleRad: (Math.PI * 3) / 4,
+        currentKnots: 16,
+        waypoint: Object.freeze({ x: 260, y: 195, label: 'Vega Alignment' }),
+        unlockedByDefault: true
+      }),
+      Object.freeze({
+        id: 3,
+        name: 'Powder Magazine',
+        subtitle: 'Thread narrow timber bulkheads through deep abyssal surge.',
+        depthMeters: 74,
+        currentAngleRad: -Math.PI / 6,
+        currentKnots: 20,
+        waypoint: Object.freeze({ x: 980, y: 500, label: 'Sirius Bearing' }),
+        unlockedByDefault: false
+      }),
+      Object.freeze({
+        id: 4,
+        name: 'Abyssal Hold',
+        subtitle: 'Recover the lost astrolabe in the deepest hull chamber.',
+        depthMeters: 98,
+        currentAngleRad: -Math.PI / 2,
+        currentKnots: 24,
+        waypoint: Object.freeze({ x: 640, y: 155, label: 'Zenith Lock' }),
+        unlockedByDefault: false
+      })
+    ]),
     SHIP: Object.freeze({
       START_X: 640,
       START_Y: 380,

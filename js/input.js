@@ -10,6 +10,7 @@
     constructor() {
       this.keysDown = new Set();
       this._pauseListeners = [];
+      this._soundListeners = [];
       this._onKeyDown = this._handleKeyDown.bind(this);
       this._onKeyUp = this._handleKeyUp.bind(this);
       this._onBlur = this._handleBlur.bind(this);
@@ -27,6 +28,14 @@
      */
     onPauseToggle(callback) {
       this._pauseListeners.push(callback);
+    }
+
+    /**
+     * Registers a callback triggered when the user presses the mute toggle key.
+     * @param {Function} callback
+     */
+    onSoundToggle(callback) {
+      this._soundListeners.push(callback);
     }
 
     /**
@@ -86,6 +95,12 @@
 
       if (!event.repeat && (event.code === 'KeyP' || event.code === 'Escape')) {
         for (const listener of this._pauseListeners) {
+          listener();
+        }
+      }
+
+      if (!event.repeat && event.code === 'KeyM') {
+        for (const listener of this._soundListeners) {
           listener();
         }
       }

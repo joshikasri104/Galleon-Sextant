@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>G0879: Galleon Sextant</title>
+  <title>GALLEON SEXTANT</title>
   <link rel="stylesheet" href="../css/styles.css">
   <script src="../js/config.js" defer></script>
+  <script src="../js/audio.js" defer></script>
   <script src="../js/input.js" defer></script>
   <script src="../js/entities.js" defer></script>
   <script src="../js/renderer.js" defer></script>
@@ -17,9 +18,13 @@
     <header id="hud-bar" aria-label="Ship telemetry">
       <div class="hud-brand">
         <span class="hud-code">G0879</span>
-        <h1 class="hud-title">Galleon Sextant</h1>
+        <h1 class="hud-title">GALLEON SEXTANT</h1>
       </div>
       <div class="hud-metrics">
+        <div class="hud-metric">
+          <span class="metric-label">Level</span>
+          <span id="hud-level" class="metric-value">1 · Stern Gallery</span>
+        </div>
         <div class="hud-metric">
           <span class="metric-label">Heading</span>
           <span id="hud-heading" class="metric-value">000°</span>
@@ -40,6 +45,9 @@
           <span class="metric-label">State</span>
           <span id="hud-state" class="metric-value">TITLE</span>
         </div>
+        <button id="hud-sound-btn" type="button" class="hud-sound-btn" aria-pressed="true">
+          Sound: ON
+        </button>
       </div>
     </header>
 
@@ -48,21 +56,115 @@
         Your browser does not support HTML5 Canvas.
       </canvas>
 
-      <div id="overlay-screen" class="overlay visible" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
-        <div class="overlay-card">
-          <p class="overlay-kicker">G0879 · Sunken Galleon Deck</p>
-          <h2 id="overlay-title">Galleon Sextant</h2>
-          <p id="overlay-subtitle" class="overlay-subtitle">
-            Explore the flooded timber cabin of the sunken galleon and align your brass sextant.
+      <div id="overlay-screen" class="overlay visible" role="dialog" aria-modal="true" aria-labelledby="main-menu-title">
+        <!-- Main Menu View -->
+        <section id="view-main" class="menu-card menu-view active" aria-label="Main Menu">
+          <p class="overlay-kicker">G0879 · Sunken Galleon Expedition</p>
+          <h2 id="main-menu-title" class="game-logo">GALLEON SEXTANT</h2>
+          <p class="menu-tagline">
+            Guide your exploration vessel through the flooded oak cabin and align your brass sextant.
           </p>
+
+          <div class="instructions-banner">
+            <span class="banner-label">Game Instructions:</span>
+            <span>Choose an unlocked deck chamber, steer clear of the timber bulkheads, and line up your bow with the golden sextant sighting marker.</span>
+          </div>
+
+          <div class="menu-actions">
+            <button id="play-btn" type="button" class="primary-btn">Play</button>
+            <div class="menu-secondary-grid">
+              <button id="levels-btn" type="button" class="secondary-btn">Level Select</button>
+              <button id="how-to-play-btn" type="button" class="secondary-btn">How to Play</button>
+              <button id="controls-btn" type="button" class="secondary-btn">Controls</button>
+              <button id="sound-toggle-btn" type="button" class="secondary-btn" aria-pressed="true">Sound: ON</button>
+            </div>
+          </div>
+          <p id="selected-level-hint" class="selected-hint">Active Chart: Level 1 — Stern Gallery (Unlocked)</p>
+        </section>
+
+        <!-- Level Selection View -->
+        <section id="view-levels" class="menu-card menu-card-wide menu-view" aria-label="Level Selection" hidden>
+          <p class="overlay-kicker">Chartroom Archive</p>
+          <h2 class="section-heading">Level Selection</h2>
+          <p class="overlay-subtitle">Select an unlocked sunken galleon chamber to begin your dive.</p>
+
+          <div id="levels-grid" class="levels-grid" role="list"></div>
+
+          <p id="levels-status" class="status-note" aria-live="polite">
+            Level 1 selected. Ready to dive.
+          </p>
+
+          <div class="view-footer">
+            <button id="levels-back-btn" type="button" class="secondary-btn">Back</button>
+            <button id="play-selected-btn" type="button" class="primary-btn">Play Selected</button>
+          </div>
+        </section>
+
+        <!-- How to Play & Game Instructions View -->
+        <section id="view-how-to" class="menu-card menu-card-wide menu-view" aria-label="How to Play" hidden>
+          <p class="overlay-kicker">Navigator's Manual</p>
+          <h2 class="section-heading">How to Play</h2>
+          <p class="overlay-subtitle">
+            Master underwater helm inertia and ocean currents inside the sunken galleon.
+          </p>
+
+          <div class="info-columns">
+            <div class="info-box">
+              <h3>Objective</h3>
+              <p>
+                Pilot your vessel across the submerged timber deck toward the golden Sextant Sighting beacon while riding deep-sea currents and avoiding the cabin bulkheads.
+              </p>
+            </div>
+            <div class="info-box">
+              <h3>Game Instructions</h3>
+              <ol class="instruction-steps">
+                <li>Press <strong>Play</strong> or choose a chamber in <strong>Level Select</strong>.</li>
+                <li>Increase sail trim to build forward thrust through the water.</li>
+                <li>Use helm steering to align your heading with the dashed sextant line.</li>
+                <li>Watch HUD telemetry for heading, knots, current angle, and depth.</li>
+              </ol>
+            </div>
+          </div>
+
+          <div class="view-footer">
+            <button id="how-to-back-btn" type="button" class="secondary-btn">Back</button>
+            <button id="goto-controls-btn" type="button" class="primary-btn">View Controls</button>
+          </div>
+        </section>
+
+        <!-- Controls View -->
+        <section id="view-controls" class="menu-card menu-view" aria-label="Controls" hidden>
+          <p class="overlay-kicker">Helm &amp; Instruments</p>
+          <h2 class="section-heading">Controls</h2>
+          <p class="overlay-subtitle">Keyboard bindings for maneuvering inside the sunken cabin.</p>
+
           <ul class="controls-list">
-            <li><kbd>W</kbd> / <kbd>↑</kbd> Unfurl sails (accelerate)</li>
-            <li><kbd>S</kbd> / <kbd>↓</kbd> Reef sails (slow down)</li>
-            <li><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd> Helm port &amp; starboard</li>
-            <li><kbd>P</kbd> or <kbd>Esc</kbd> Pause / Resume</li>
+            <li><span><kbd>W</kbd> / <kbd>↑</kbd></span><span>Unfurl sails (accelerate)</span></li>
+            <li><span><kbd>S</kbd> / <kbd>↓</kbd></span><span>Reef sails (slow down)</span></li>
+            <li><span><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd></span><span>Steer helm port &amp; starboard</span></li>
+            <li><span><kbd>P</kbd> or <kbd>Esc</kbd></span><span>Pause / Resume game</span></li>
+            <li><span><kbd>M</kbd></span><span>Toggle Sound ON / OFF</span></li>
           </ul>
-          <button id="start-btn" type="button" class="primary-btn">Set Sail</button>
-        </div>
+
+          <div class="view-footer">
+            <button id="controls-back-btn" type="button" class="primary-btn">Back to Menu</button>
+          </div>
+        </section>
+
+        <!-- Pause Menu View -->
+        <section id="view-paused" class="menu-card menu-view" aria-label="Pause Menu" hidden>
+          <p class="overlay-kicker">Voyage Suspended</p>
+          <h2 class="section-heading">Game Paused</h2>
+          <p class="overlay-subtitle">Press Resume or <kbd>P</kbd> / <kbd>Esc</kbd> to return to the helm.</p>
+
+          <div class="menu-actions">
+            <button id="resume-btn" type="button" class="primary-btn">Resume Voyage</button>
+            <div class="menu-secondary-grid">
+              <button id="pause-sound-btn" type="button" class="secondary-btn" aria-pressed="true">Sound: ON</button>
+              <button id="main-menu-btn" type="button" class="secondary-btn">Main Menu</button>
+            </div>
+          </div>
+        </section>
       </div>
     </section>
   </main>
