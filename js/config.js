@@ -37,13 +37,18 @@
       Object.freeze({
         id: 1,
         name: 'Tutorial Chamber',
+        difficultyLabel: 'Tier 1 · Beginner',
+        focusTag: 'Basic Mechanics',
         isTutorial: true,
         subtitle: 'Learn mirror rotation, horizon alignment, and safe sea-lane charting.',
         depthMeters: 42,
         timeLimitSec: 120,
-        cannonDifficulty: 0.55,
+        cannonDifficulty: 0.45,
         mirrorHalfWidth: 26,
         targetHitRadius: 30,
+        laneHalfWidth: 105,
+        laneSampleSteps: 8,
+        laneCheckRadius: 30,
         initialGravity: 'DOWN',
         currentAngleRad: Math.PI / 4,
         currentKnots: 10,
@@ -76,12 +81,17 @@
       Object.freeze({
         id: 2,
         name: 'Shifting Shoals',
+        difficultyLabel: 'Tier 2 · Intermediate',
+        focusTag: 'Moving Obstacles',
         subtitle: 'Navigate multiple moving shoals with tighter horizon mirror precision.',
         depthMeters: 56,
         timeLimitSec: 105,
-        cannonDifficulty: 1.0,
-        mirrorHalfWidth: 20,
-        targetHitRadius: 19,
+        cannonDifficulty: 0.85,
+        mirrorHalfWidth: 21,
+        targetHitRadius: 20,
+        laneHalfWidth: 92,
+        laneSampleSteps: 8,
+        laneCheckRadius: 34,
         initialGravity: 'DOWN',
         currentAngleRad: (Math.PI * 3) / 4,
         currentKnots: 16,
@@ -106,9 +116,9 @@
             { x: 830, y: 576, w: 66, h: 44, variant: 'ballast' }
           ]),
           movingShoals: Object.freeze([
-            { x: 360, y: 255, w: 112, h: 52, speed: 84, minX: 300, maxX: 820, pattern: 'horizontal', variant: 'fish' },
-            { x: 640, y: 410, w: 98, h: 48, speed: -96, minX: 430, maxX: 880, pattern: 'horizontal', variant: 'eel' },
-            { x: 540, y: 240, w: 78, h: 68, speed: 74, minY: 165, maxY: 475, pattern: 'vertical', variant: 'silt' }
+            { x: 240, y: 245, w: 108, h: 50, speed: 84, minX: 160, maxX: 980, pattern: 'horizontal', variant: 'fish' },
+            { x: 820, y: 415, w: 96, h: 46, speed: -96, minX: 200, maxX: 980, pattern: 'horizontal', variant: 'eel' },
+            { x: 560, y: 130, w: 74, h: 62, speed: 74, minY: 120, maxY: 510, pattern: 'vertical', variant: 'silt' }
           ])
         }),
         unlockedByDefault: true
@@ -116,12 +126,17 @@
       Object.freeze({
         id: 3,
         name: 'Gravity Vault',
+        difficultyLabel: 'Tier 3 · Advanced',
+        focusTag: 'Gravity & Cannon Ballast',
         subtitle: 'Master 5th-action gravity shifts, rolling cannon ballast, and complex shoals.',
         depthMeters: 74,
-        timeLimitSec: 120,
+        timeLimitSec: 105,
         cannonDifficulty: 1.25,
         mirrorHalfWidth: 18,
         targetHitRadius: 17,
+        laneHalfWidth: 82,
+        laneSampleSteps: 10,
+        laneCheckRadius: 36,
         initialGravity: 'RIGHT',
         currentAngleRad: -Math.PI / 6,
         currentKnots: 20,
@@ -156,6 +171,8 @@
       Object.freeze({
         id: 4,
         name: 'Galleon Master Challenge',
+        difficultyLabel: 'Tier 4 · Master',
+        focusTag: 'All Mechanics Combined',
         isMasterLevel: true,
         subtitle: 'Align three horizon mirrors amid shifting gravity, rolling cannon ballast, and four shoals.',
         depthMeters: 98,
@@ -186,15 +203,15 @@
             { x: 855, y: 205, w: 46, h: 36, angleRad: 0.45 }
           ]),
           cannonBallasts: Object.freeze([
-            { x: 220, y: 140, w: 68, h: 48, variant: 'cannon' },
-            { x: 510, y: 572, w: 66, h: 44, variant: 'ballast' },
-            { x: 735, y: 572, w: 66, h: 44, variant: 'ballast' }
+            { x: 604, y: 110, w: 68, h: 48, variant: 'cannon' },
+            { x: 135, y: 572, w: 66, h: 44, variant: 'ballast' },
+            { x: 1090, y: 572, w: 66, h: 44, variant: 'ballast' }
           ]),
           movingShoals: Object.freeze([
-            { x: 460, y: 245, w: 116, h: 52, speed: 122, minX: 300, maxX: 880, pattern: 'horizontal', variant: 'fish' },
-            { x: 690, y: 385, w: 112, h: 50, speed: -134, minX: 300, maxX: 880, pattern: 'horizontal', variant: 'eel' },
-            { x: 485, y: 210, w: 80, h: 64, speed: 112, minY: 160, maxY: 495, pattern: 'vertical', variant: 'silt' },
-            { x: 640, y: 315, w: 94, h: 48, speed: 140, ampX: 165, ampY: 60, pattern: 'orbit', variant: 'eel' }
+            { x: 340, y: 245, w: 112, h: 50, speed: 122, minX: 280, maxX: 960, pattern: 'horizontal', variant: 'fish' },
+            { x: 740, y: 385, w: 108, h: 48, speed: -134, minX: 280, maxX: 960, pattern: 'horizontal', variant: 'eel' },
+            { x: 485, y: 165, w: 78, h: 60, speed: 112, minY: 140, maxY: 500, pattern: 'vertical', variant: 'silt' },
+            { x: 640, y: 315, w: 92, h: 46, speed: 140, ampX: 165, ampY: 60, pattern: 'orbit', variant: 'eel' }
           ])
         }),
         unlockedByDefault: false

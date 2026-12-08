@@ -986,7 +986,8 @@
 
         const metaSpan = document.createElement('span');
         metaSpan.className = 'level-meta';
-        metaSpan.textContent = `Depth ${level.depthMeters} m · Time ${this._formatTime(level.timeLimitSec)}`;
+        const tierText = level.difficultyLabel ? `${level.difficultyLabel} · ` : '';
+        metaSpan.textContent = `${tierText}Depth ${level.depthMeters} m · Time ${this._formatTime(level.timeLimitSec)}`;
 
         card.append(topRow, nameSpan, descSpan, metaSpan);
         card.addEventListener('click', () => this.selectLevel(level.id));
