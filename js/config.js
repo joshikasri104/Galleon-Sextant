@@ -4,12 +4,19 @@
   const GS = (global.GalleonSextant = global.GalleonSextant || {});
 
   /**
-   * Core game constants, logical viewport dimensions, and palette definitions.
+   * Core game constants, logical viewport dimensions, playfield bounds, and underwater palette.
    */
   GS.CONFIG = Object.freeze({
     WORLD_WIDTH: 1280,
     WORLD_HEIGHT: 720,
     MAX_DT: 0.05,
+    PLAY_AREA: Object.freeze({
+      LEFT: 96,
+      TOP: 96,
+      RIGHT: 1184,
+      BOTTOM: 620,
+      SHIP_RADIUS: 24
+    }),
     GAME_STATES: Object.freeze({
       TITLE: 'TITLE',
       PLAYING: 'PLAYING',
@@ -17,7 +24,7 @@
     }),
     SHIP: Object.freeze({
       START_X: 640,
-      START_Y: 360,
+      START_Y: 380,
       START_HEADING_RAD: -Math.PI / 2,
       TURN_RATE_RAD: 2.0,
       SAIL_ADJUST_RATE: 0.9,
@@ -30,22 +37,41 @@
     WIND: Object.freeze({
       ANGLE_RAD: Math.PI / 4,
       SPEED_KNOTS: 12,
+      DEPTH_METERS: 42,
       STREAM_COUNT: 24
     }),
+    UNDERWATER: Object.freeze({
+      BUBBLE_COUNT: 34,
+      MOTE_COUNT: 52,
+      KELP_COUNT: 12,
+      FISH_COUNT: 6,
+      LIGHT_SHAFT_COUNT: 5
+    }),
     COLORS: Object.freeze({
-      OCEAN_TOP: '#0a233d',
-      OCEAN_BOTTOM: '#061526',
-      GRID_LINE: 'rgba(158, 179, 200, 0.08)',
-      WAVE_CREST: 'rgba(143, 198, 232, 0.14)',
-      WIND_STREAM: 'rgba(230, 194, 110, 0.18)',
-      WAKE: 'rgba(210, 235, 250, 0.32)',
+      OCEAN_SURFACE: '#0d4a6b',
+      OCEAN_TOP: '#072a40',
+      OCEAN_BOTTOM: '#03131f',
+      LIGHT_RAY: 'rgba(128, 224, 245, 0.09)',
+      CAUSTIC_GLOW: 'rgba(130, 226, 242, 0.14)',
+      WOOD_DARK: '#24160e',
+      WOOD_MID: '#3c2415',
+      WOOD_PLANK: '#4d2f1c',
+      WOOD_HIGHLIGHT: '#694328',
+      MOSS_GREEN: 'rgba(42, 92, 74, 0.55)',
+      SAND_FLOOR: '#1b2a2d',
+      GRID_LINE: 'rgba(158, 200, 214, 0.06)',
+      WAVE_CREST: 'rgba(143, 210, 238, 0.14)',
+      WIND_STREAM: 'rgba(156, 226, 242, 0.22)',
+      WAKE: 'rgba(210, 240, 255, 0.35)',
       HULL_FILL: '#7b4b2a',
       HULL_STROKE: '#d9b56c',
-      SAIL_FILL: '#f4ead2',
+      SAIL_FILL: '#efe3c6',
       BEACON_GOLD: '#e6c26e',
-      COMPASS_RING: 'rgba(230, 194, 110, 0.35)'
+      LANTERN_GLOW: 'rgba(255, 196, 98, 0.32)',
+      COMPASS_RING: 'rgba(230, 194, 110, 0.38)'
     })
   });
+
   /**
    * Converts a canvas radian angle (0 = East, +PI/2 = South) to compass degrees [0, 360) where 0° is North.
    * @param {number} radians

@@ -4,18 +4,17 @@
   const GS = (global.GalleonSextant = global.GalleonSextant || {});
 
   /**
-   * Player-controlled sailing vessel with heading, sail trim, and wake trail.
+   * Player-controlled miniature exploration vessel inside the sunken galleon cabin.
    */
   class Galleon {
     constructor(config) {
       this.cfg = config.SHIP;
-      this.worldWidth = config.WORLD_WIDTH;
-      this.worldHeight = config.WORLD_HEIGHT;
+      this.playArea = config.PLAY_AREA;
       this.reset();
     }
 
     /**
-     * Resets the galleon to its starting position and trim.
+     * Resets the vessel to the center of the main cabin play area.
      */
     reset() {
       this.x = this.cfg.START_X;
@@ -30,21 +29,21 @@
     }
 
     /**
-     * Advances ship physics, helm turning, sail trim, and world wrapping.
+     * Advances helm steering, sail/propulsion trim, cabin boundary clamping, and wake bubbles.
      * @param {number} dt
      * @param {{ steer: number, sail: number }} controls
-     * @param {number} windAngle
+     * @param {number} currentAngle
      */
-    update(dt, controls, windAngle) {
+    update(dt, controls, currentAngle) {
       this.sailTrim = Math.max(0, Math.min(1, this.sailTrim + controls.sail * this.cfg.SAIL_ADJUST_RATE * dt));
 
       const turnFactor = 0.45 + 0.55 * (this.speed / this.cfg.MAX_SPEED);
       this.heading += controls.steer * this.cfg.TURN_RATE_RAD * turnFactor * dt;
 
-      // Wind alignment gives a subtle boost when running with the wind.
-      const windAlignment = Math.cos(this.heading - windAngle);
-      const windMultiplier = 0.8 + 0.25 * (windAlignment + 1) * 0.5;
-      const targetSpeed = this.sailTrim * this.cfg.MAX_SPEED * windMultiplier;
+      // Underwater current alignment gives a subtle drift boost.
+      const currentAlignment = Math.cos(this.heading - currentAngle);
+      const currentMultiplier = 0.8 + 0.25 * (currentAlignment + 1) * 0.5;
+      const targetSpeed = this.sailTrim * this.cfg.MAX_SPEED * currentMultiplier;
 
       this.speed += (targetSpeed - this.speed) * Math.min(1, this.cfg.DRAG * dt);
       this.vx = Math.cos(this.heading) * this.speed;
@@ -52,7 +51,7 @@
 
       this.x += this.vx * dt;
       this.y += this.vy * dt;
-      this._wrapAroundWorld();
+      this._clampToPlayArea();
       this._updateWake(dt);
     }
 
@@ -72,13 +71,28 @@
       return this.speed * this.cfg.KNOTS_PER_PX;
     }
 
-    _wrapAroundWorld() {
-      const margin = 36;
-      if (this.x < -margin) this.x = this.worldWidth + margin;
-      else if (this.x > this.worldWidth + margin) this.x = -margin;
+    _clampToPlayArea() {
+      const { LEFT, TOP, RIGHT, BOTTOM, SHIP_RADIUS } = this.playArea;
+      const minX = LEFT + SHIP_RADIUS;
+      const maxX = RIGHT - SHIP_RADIUS;
+      const minY = TOP + SHIP_RADIUS;
+      const maxY = BOTTOM - SHIP_RADIUS;
 
-      if (this.y < -margin) this.y = this.worldHeight + margin;
-      else if (this.y > this.worldHeight + margin) this.y = -margin;
+      if (this.x < minX) {
+        this.x = minX;
+        this.speed *= 0.88;
+      } else if (this.x > maxX) {
+        this.x = maxX;
+        this.speed *= 0.88;
+      }
+
+      if (this.y < minY) {
+        this.y = minY;
+        this.speed *= 0.88;
+      } else if (this.y > maxY) {
+        this.y = maxY;
+        this.speed *= 0.88;
+      }
     }
 
     _updateWake(dt) {
@@ -95,6 +109,7 @@
 
       for (let i = this.wake.length - 1; i >= 0; i -= 1) {
         this.wake[i].alpha -= dt * 0.55;
+        this.wake[i].y -= dt * 10;
         if (this.wake[i].alpha <= 0) {
           this.wake.splice(i, 1);
         }
@@ -103,7 +118,7 @@
   }
 
   /**
-   * Celestial navigation waypoint placeholder for Phase 1 sextant bearing lines.
+   * Celestial sextant waypoint positioned over the sunken chart table area.
    */
   class CelestialWaypoint {
     constructor(x, y, label) {

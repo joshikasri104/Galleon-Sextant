@@ -17,8 +17,9 @@
 
       this.input = new GS.InputManager();
       this.galleon = new GS.Galleon(this.cfg);
-      this.waypoint = new GS.CelestialWaypoint(980, 190, 'Polaris Sighting');
+      this.waypoint = new GS.CelestialWaypoint(940, 210, 'Sextant Sighting');
       this.renderer = new GS.Renderer(elements.canvas, this.cfg);
+      this._resizeObserver = null;
 
       this._bindEvents();
       this._syncOverlay();
@@ -70,6 +71,11 @@
       this.elements.startBtn.addEventListener('click', () => this.play());
       this.input.onPauseToggle(() => this.togglePause());
       global.addEventListener('resize', () => this.renderer.resize());
+
+      if (typeof global.ResizeObserver === 'function') {
+        this._resizeObserver = new global.ResizeObserver(() => this.renderer.resize());
+        this._resizeObserver.observe(this.elements.canvas);
+      }
     }
 
     _update(dt) {
@@ -105,7 +111,8 @@
       if (this.state === TITLE) {
         overlay.classList.add('visible');
         overlayTitle.textContent = 'Galleon Sextant';
-        overlaySubtitle.textContent = 'Chart the open sea using helm controls and your brass sextant.';
+        overlaySubtitle.textContent =
+          'Explore the flooded timber cabin of the sunken galleon and align your brass sextant.';
         startBtn.textContent = 'Set Sail';
       } else if (this.state === PAUSED) {
         overlay.classList.add('visible');
@@ -129,6 +136,7 @@
       this.elements.hudHeading.textContent = `${headingDeg}°`;
       this.elements.hudSpeed.textContent = `${speedKnots} kn`;
       this.elements.hudWind.textContent = `${windDeg}° · ${this.cfg.WIND.SPEED_KNOTS} kn`;
+      this.elements.hudDepth.textContent = `${this.cfg.WIND.DEPTH_METERS} m`;
       this.elements.hudState.textContent = this.state;
     }
   }

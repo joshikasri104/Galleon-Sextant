@@ -13,10 +13,12 @@
       this._onKeyDown = this._handleKeyDown.bind(this);
       this._onKeyUp = this._handleKeyUp.bind(this);
       this._onBlur = this._handleBlur.bind(this);
+      this._onWheel = this._handleWheel.bind(this);
 
       global.addEventListener('keydown', this._onKeyDown);
       global.addEventListener('keyup', this._onKeyUp);
       global.addEventListener('blur', this._onBlur);
+      global.addEventListener('wheel', this._onWheel, { passive: false });
     }
 
     /**
@@ -62,11 +64,23 @@
       global.removeEventListener('keydown', this._onKeyDown);
       global.removeEventListener('keyup', this._onKeyUp);
       global.removeEventListener('blur', this._onBlur);
+      global.removeEventListener('wheel', this._onWheel);
       this.keysDown.clear();
     }
 
     _handleKeyDown(event) {
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(event.code)) {
+      const scrollKeys = [
+        'ArrowUp',
+        'ArrowDown',
+        'ArrowLeft',
+        'ArrowRight',
+        'Space',
+        'PageUp',
+        'PageDown',
+        'Home',
+        'End'
+      ];
+      if (scrollKeys.includes(event.code)) {
         event.preventDefault();
       }
 
@@ -77,6 +91,10 @@
       }
 
       this.keysDown.add(event.code);
+    }
+
+    _handleWheel(event) {
+      event.preventDefault();
     }
 
     _handleKeyUp(event) {

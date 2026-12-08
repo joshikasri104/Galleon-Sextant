@@ -16,6 +16,7 @@
       hudHeading: document.getElementById('hud-heading'),
       hudSpeed: document.getElementById('hud-speed'),
       hudWind: document.getElementById('hud-wind'),
+      hudDepth: document.getElementById('hud-depth'),
       hudState: document.getElementById('hud-state')
     };
 
