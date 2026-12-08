@@ -276,12 +276,13 @@
     drawHorizonMirror(ctx, mirror, elapsedTime, colors, mirrorState = null) {
       const cx = mirror.x + mirror.w * 0.5;
       const cy = mirror.y + mirror.h * 0.5;
-      const angle = typeof mirror.angleRad === 'number' ? mirror.angleRad : -0.45;
+      const physAngle = typeof mirror.angleRad === 'number' ? mirror.angleRad : -0.45;
+      const angle = typeof mirror.visualAngleRad === 'number' ? mirror.visualAngleRad : physAngle;
       const glint = 0.55 + Math.sin(elapsedTime * 2.4 + cx * 0.01) * 0.25;
       const deg =
         mirrorState && typeof mirrorState.angleDeg === 'number'
           ? mirrorState.angleDeg
-          : Math.round(((angle * 180) / Math.PI + 360) % 360);
+          : Math.round(((physAngle * 180) / Math.PI + 360) % 360);
 
       ctx.save();
       ctx.translate(cx, cy);
@@ -450,14 +451,21 @@
         ctx.fill();
         ctx.stroke();
 
-        // Carriage wheels
+        // Carriage wheels with animated rolling spokes
         ctx.fillStyle = colors.WOOD_DARK;
         ctx.strokeStyle = colors.HULL_STROKE;
         ctx.lineWidth = 1.6;
+        const wheelAngle = obj.wheelAngle || 0;
         for (const wx of [x + 14, x + w - 14]) {
+          const wy = y + h - 5;
           ctx.beginPath();
-          ctx.arc(wx, y + h - 5, 6, 0, Math.PI * 2);
+          ctx.arc(wx, wy, 6, 0, Math.PI * 2);
           ctx.fill();
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(wx + Math.cos(wheelAngle) * 5, wy + Math.sin(wheelAngle) * 5);
+          ctx.lineTo(wx - Math.cos(wheelAngle) * 5, wy - Math.sin(wheelAngle) * 5);
           ctx.stroke();
         }
       }
@@ -534,6 +542,7 @@
         for (let i = 0; i < offsets.length; i += 1) {
           const [ox, oy] = offsets[i];
           const bob = Math.sin(elapsedTime * 3.5 + shoal.phase + i) * 3;
+          const tailWag = Math.sin(elapsedTime * 11 + shoal.phase + i) * 1.4;
           const fx = cx + ox * shoal.w;
           const fy = cy + oy * shoal.h + bob;
 
@@ -546,8 +555,8 @@
           ctx.beginPath();
           ctx.ellipse(0, 0, 7, 3.2, 0, 0, Math.PI * 2);
           ctx.moveTo(-6, 0);
-          ctx.lineTo(-11, -3.5);
-          ctx.lineTo(-11, 3.5);
+          ctx.lineTo(-11, -3.5 + tailWag);
+          ctx.lineTo(-11, 3.5 + tailWag);
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
@@ -898,6 +907,85 @@
         worldWidth * 0.5,
         y + h * 0.5
       );
+      ctx.restore();
+    },
+
+    /**
+     * Draws an expanding astrolabe starburst when optical alignment locks in.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {{ active: boolean, elapsed: number, duration: number, x: number, y: number }} effect
+     */
+    drawAlignmentEffect(ctx, effect) {
+      if (!effect || !effect.active) return;
+      const t = Math.min(1, effect.elapsed / effect.duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const alpha = Math.max(0, 1 - t);
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = '#7de8b2';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(effect.x, effect.y, 18 + eased * 64, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#e6c26e';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 8; i += 1) {
+        const a = (i * Math.PI) / 4 + eased * 0.5;
+        ctx.beginPath();
+        ctx.moveTo(effect.x + Math.cos(a) * (16 + eased * 20), effect.y + Math.sin(a) * (16 + eased * 20));
+        ctx.lineTo(effect.x + Math.cos(a) * (28 + eased * 48), effect.y + Math.sin(a) * (28 + eased * 48));
+        ctx.stroke();
+      }
+      ctx.restore();
+    },
+
+    /**
+     * Draws a brief crimson edge vignette and impact sparks on collision.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {{ active: boolean, elapsed: number, duration: number, x: number, y: number }} flash
+     * @param {number} worldWidth
+     * @param {number} worldHeight
+     */
+    drawCollisionFlash(ctx, flash, worldWidth, worldHeight) {
+      if (!flash || !flash.active) return;
+      const t = Math.min(1, flash.elapsed / flash.duration);
+      const alpha = Math.max(0, (1 - t) * 0.42);
+
+      ctx.save();
+      ctx.strokeStyle = `rgba(242, 132, 130, ${alpha.toFixed(3)})`;
+      ctx.lineWidth = 18;
+      ctx.strokeRect(0, 0, worldWidth, worldHeight);
+
+      ctx.globalAlpha = Math.max(0, 1 - t);
+      ctx.strokeStyle = '#f28482';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(flash.x, flash.y, 16 + t * 34, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    },
+
+    /**
+     * Draws shimmering celebratory golden particles along a completed Safe Sea-Lane.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {{ x: number, y: number }} startPos
+     * @param {{ x: number, y: number }} waypoint
+     * @param {{ active: boolean, elapsed: number }} effect
+     */
+    drawVictoryCelebration(ctx, startPos, waypoint, effect) {
+      if (!effect || !effect.active || !startPos || !waypoint) return;
+      ctx.save();
+      for (let i = 0; i < 12; i += 1) {
+        const u = ((i / 12) + effect.elapsed * 0.18) % 1;
+        const px = startPos.x + (waypoint.x - startPos.x) * u;
+        const py = startPos.y + (waypoint.y - startPos.y) * u + Math.sin(effect.elapsed * 5 + i) * 14;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(230, 194, 110, 0.85)' : 'rgba(125, 232, 178, 0.85)';
+        ctx.beginPath();
+        ctx.arc(px, py, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
   };

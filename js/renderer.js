@@ -83,6 +83,12 @@
       const { WORLD_WIDTH: w, WORLD_HEIGHT: h } = this.cfg;
 
       ctx.clearRect(0, 0, w, h);
+      ctx.save();
+      if (scene.collisionFlash && scene.collisionFlash.active) {
+        const t = scene.collisionFlash.elapsed / scene.collisionFlash.duration;
+        const mag = (1 - t) * 4;
+        ctx.translate(Math.sin(t * 40) * mag, Math.cos(t * 32) * mag);
+      }
       this._drawAbyssalOceanBackdrop(scene.elapsedTime);
       this._drawSternGalleryWindows(scene.elapsedTime);
       this._drawOceanLightShafts(scene.elapsedTime);
@@ -123,8 +129,12 @@
       if (scene.selectedObject) {
         GS.Sprites.drawSelectionHighlight(ctx, scene.selectedObject, scene.elapsedTime, false);
       }
+      if (scene.alignmentEffect && scene.alignmentEffect.active) {
+        GS.Sprites.drawAlignmentEffect(ctx, scene.alignmentEffect);
+      }
       if (scene.routeCharted) {
         GS.Sprites.drawChartedConfirmation(ctx, scene.startPos, scene.waypoint, scene.elapsedTime);
+        GS.Sprites.drawVictoryCelebration(ctx, scene.startPos, scene.waypoint, scene.victoryEffect);
       }
       if (scene.gravityTransition && scene.gravityTransition.active) {
         GS.Sprites.drawGravityTransition(ctx, scene.gravityTransition, w, h);
@@ -137,6 +147,9 @@
       if (scene.feedbackRipple) {
         GS.Sprites.drawFeedbackRipple(ctx, scene.feedbackRipple);
       }
+      if (scene.collisionFlash && scene.collisionFlash.active) {
+        GS.Sprites.drawCollisionFlash(ctx, scene.collisionFlash, w, h);
+      }
       this._drawCompassRose(
         w - 146,
         h - 134,
@@ -146,6 +159,7 @@
         scene.gravityAngle,
         scene.gravityWarning ? scene.gravityWarning.angleRad : null
       );
+      ctx.restore();
     }
 
     _createWindParticles() {

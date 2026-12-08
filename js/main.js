@@ -33,6 +33,8 @@
       resumeBtn: document.getElementById('resume-btn'),
       pauseRestartBtn: document.getElementById('pause-restart-btn'),
       pauseSoundBtn: document.getElementById('pause-sound-btn'),
+      musicToggleBtn: document.getElementById('music-toggle-btn'),
+      sfxToggleBtn: document.getElementById('sfx-toggle-btn'),
       mainMenuBtn: document.getElementById('main-menu-btn'),
       victorySummary: document.getElementById('victory-summary'),
       nextLevelBtn: document.getElementById('next-level-btn'),

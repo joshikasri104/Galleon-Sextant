@@ -289,6 +289,7 @@
       this.vx = 0;
       this.vy = 0;
       this.rollPhase = 0;
+      this.wheelAngle = 0;
       this.isWarning = false;
       this.isCollidingWithVessel = false;
       this.playArea = config.PLAY_AREA;
@@ -349,6 +350,9 @@
         // Y-axis sweep and solid collision resolution
         this.y += this.vy * stepDt;
         this._resolveAxisCollisions('y', solidBoxes);
+
+        // Purely visual wheel rotation based on rolling displacement
+        this.wheelAngle += (this.vx + this.vy * 0.4) * stepDt * 0.14;
       }
     }
 

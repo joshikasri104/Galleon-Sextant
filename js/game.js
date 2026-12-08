@@ -44,6 +44,9 @@
       this.damageHits = 0;
       this.failureReason = null;
       this.failureMessage = '';
+      this.alignmentEffect = null;
+      this.collisionFlash = null;
+      this.victoryEffect = null;
       this.collisionState = {
         wallHits: 0,
         solidHits: 0,
@@ -153,6 +156,7 @@
       const level = this.getCurrentLevel();
       this._applyLevelSetup(level);
       this.state = this.cfg.GAME_STATES.PLAYING;
+      this.sound.startMusic();
       this.sound.playLaunch();
       this._setFeedback(
         level.isTutorial
@@ -239,7 +243,7 @@
         label: grav.label
       };
 
-      this.sound.playLaunch();
+      this.sound.playGravityShift();
       this._setFeedback(
         `5th valid action! Gravity rotated 90° clockwise to ${grav.label}.`,
         'info'
@@ -345,6 +349,16 @@
 
     toggleSound() {
       this.sound.toggle();
+      this._syncSoundButtons();
+    }
+
+    toggleMusic() {
+      this.sound.toggleMusic();
+      this._syncSoundButtons();
+    }
+
+    toggleSfx() {
+      this.sound.toggleSfx();
       this._syncSoundButtons();
     }
 
@@ -593,7 +607,8 @@
 
       this.state = this.cfg.GAME_STATES.VICTORY;
       this.activeView = this.cfg.MENU_VIEWS.VICTORY;
-      this.sound.playLaunch();
+      this.victoryEffect = { active: true, elapsed: 0 };
+      this.sound.playVictory();
       this._setFeedback(`Safe Sea-Lane Charted for Level ${level.id}: ${level.name}!`, 'good');
       this._renderLevelCards();
       this._syncOverlay();
@@ -635,7 +650,14 @@
       );
       this.waypoint.applyReflectionState(this.sextantTrace);
       if (!wasAligned && this.sextantTrace.aligned && this.state === this.cfg.GAME_STATES.PLAYING) {
-        this.sound.playLaunch();
+        this.sound.playAlignmentLock();
+        this.alignmentEffect = {
+          active: true,
+          elapsed: 0,
+          duration: 0.9,
+          x: this.waypoint.x,
+          y: this.waypoint.y
+        };
       }
       return this.sextantTrace;
     }
@@ -832,7 +854,9 @@
             : GS.SextantSystem.getMirrorCenter(this.horizonMirrors[i + 1]);
         const ideal = GS.SextantSystem.computeIdealMirrorAngle(fromPt, currPt, toPt);
         const offset = i % 2 === 0 ? -Math.PI / 6 : Math.PI / 4;
-        this.horizonMirrors[i].angleRad = this._normalizeAngle(ideal + offset);
+        const startAngle = this._normalizeAngle(ideal + offset);
+        this.horizonMirrors[i].angleRad = startAngle;
+        this.horizonMirrors[i].visualAngleRad = startAngle;
       }
 
       const cannonSpecs = env.cannonBallasts || [];
@@ -853,6 +877,9 @@
       this.damageHits = 0;
       this.failureReason = null;
       this.failureMessage = '';
+      this.alignmentEffect = null;
+      this.collisionFlash = null;
+      this.victoryEffect = null;
       this.collisionState = {
         wallHits: 0,
         solidHits: 0,
@@ -916,6 +943,12 @@
       el.soundToggleBtn.addEventListener('click', () => this.toggleSound());
       el.hudSoundBtn.addEventListener('click', () => this.toggleSound());
       el.pauseSoundBtn.addEventListener('click', () => this.toggleSound());
+      if (el.musicToggleBtn) {
+        el.musicToggleBtn.addEventListener('click', () => this.toggleMusic());
+      }
+      if (el.sfxToggleBtn) {
+        el.sfxToggleBtn.addEventListener('click', () => this.toggleSfx());
+      }
 
       this.input.onPauseToggle(() => this.togglePause());
       this.input.onRestart(() => {
@@ -1022,6 +1055,17 @@
         btn.textContent = label;
         btn.setAttribute('aria-pressed', String(enabled));
       }
+
+      if (this.elements.musicToggleBtn) {
+        const musicOn = enabled && this.sound.musicEnabled;
+        this.elements.musicToggleBtn.textContent = musicOn ? 'Music: ON' : 'Music: OFF';
+        this.elements.musicToggleBtn.setAttribute('aria-pressed', String(this.sound.musicEnabled));
+      }
+      if (this.elements.sfxToggleBtn) {
+        const sfxOn = enabled && this.sound.sfxEnabled;
+        this.elements.sfxToggleBtn.textContent = sfxOn ? 'SFX: ON' : 'SFX: OFF';
+        this.elements.sfxToggleBtn.setAttribute('aria-pressed', String(this.sound.sfxEnabled));
+      }
     }
 
     _update(dt) {
@@ -1029,6 +1073,7 @@
       this.elapsedTime += dt;
       this.renderer.updateAmbient(dt, level.currentAngleRad, this.visualGravityAngle);
       this.waypoint.update(dt);
+      this._updateVisualEffects(dt);
 
       if (this.feedback.ripple) {
         this.feedback.ripple.ttl -= dt;
@@ -1111,6 +1156,41 @@
       this._setFeedback(message, 'bad');
       this._syncOverlay();
       this._syncHud();
+    }
+
+    _updateVisualEffects(dt) {
+      // Smoothly interpolate visual mirror plate angles without altering physical angleRad
+      const lerpAlpha = Math.min(1, 1 - Math.exp(-14 * dt));
+      for (const mirror of this.horizonMirrors) {
+        if (typeof mirror.visualAngleRad !== 'number') {
+          mirror.visualAngleRad = mirror.angleRad;
+          continue;
+        }
+        const diff = this._normalizeAngle(mirror.angleRad - mirror.visualAngleRad);
+        if (Math.abs(diff) < 0.002) {
+          mirror.visualAngleRad = mirror.angleRad;
+        } else {
+          mirror.visualAngleRad = this._normalizeAngle(mirror.visualAngleRad + diff * lerpAlpha);
+        }
+      }
+
+      if (this.alignmentEffect && this.alignmentEffect.active) {
+        this.alignmentEffect.elapsed += dt;
+        if (this.alignmentEffect.elapsed >= this.alignmentEffect.duration) {
+          this.alignmentEffect.active = false;
+        }
+      }
+
+      if (this.collisionFlash && this.collisionFlash.active) {
+        this.collisionFlash.elapsed += dt;
+        if (this.collisionFlash.elapsed >= this.collisionFlash.duration) {
+          this.collisionFlash.active = false;
+        }
+      }
+
+      if (this.victoryEffect && this.victoryEffect.active) {
+        this.victoryEffect.elapsed += dt;
+      }
     }
 
     _updateGravityTransition(dt) {
@@ -1213,7 +1293,14 @@
         this.galleon.speed *= 0.35;
         this.galleon._clampToPlayArea();
 
-        this.sound.playLocked();
+        this.sound.playCollision();
+        this.collisionFlash = {
+          active: true,
+          elapsed: 0,
+          duration: 0.35,
+          x: this.galleon.x,
+          y: this.galleon.y
+        };
         this._setFeedback(
           'COLLISION! Struck a moving shoal (-3s, -1 Hull). Follow emerald safe route markers.',
           'bad',
@@ -1307,7 +1394,14 @@
           this._hazardCooldown = phys.HAZARD_COOLDOWN_SEC;
           this.remainingTimeSec = Math.max(0, this.remainingTimeSec - phys.HAZARD_TIME_PENALTY_SEC);
           this.galleon.speed *= 0.3;
-          this.sound.playLocked();
+          this.sound.playCollision();
+          this.collisionFlash = {
+            active: true,
+            elapsed: 0,
+            duration: 0.35,
+            x: this.galleon.x,
+            y: this.galleon.y
+          };
           this._setFeedback(
             `HAZARD! Struck shifting ${hitHazard.variant === 'cannon' ? 'cannon' : 'ballast'} (-${phys.HAZARD_TIME_PENALTY_SEC}s, -1 Hull).`,
             'bad',
@@ -1389,6 +1483,9 @@
         sextantTrace: this.sextantTrace,
         routeAnalysis: this.routeAnalysis,
         routeCharted: this.routeCharted,
+        alignmentEffect: this.alignmentEffect,
+        collisionFlash: this.collisionFlash,
+        victoryEffect: this.victoryEffect,
         tutorialStep: this.state === this.cfg.GAME_STATES.PLAYING ? this.getTutorialStep() : null,
         gravityWarning: this.isGravityWarningActive() ? this.getNextGravityState() : null,
         selectedObject: this.selectedObject,
