@@ -43,12 +43,13 @@
     /**
      * Returns the two endpoints of a mirror's tilted reflective segment.
      * @param {{ x: number, y: number, w: number, h: number, angleRad: number }} mirror
+     * @param {number} [halfWidth]
      * @returns {{ p1: { x: number, y: number }, p2: { x: number, y: number }, center: { x: number, y: number } }}
      */
-    getMirrorSegment(mirror) {
+    getMirrorSegment(mirror, halfWidth = this.MIRROR_HALF_WIDTH) {
       const center = this.getMirrorCenter(mirror);
-      const tx = Math.cos(mirror.angleRad) * this.MIRROR_HALF_WIDTH;
-      const ty = Math.sin(mirror.angleRad) * this.MIRROR_HALF_WIDTH;
+      const tx = Math.cos(mirror.angleRad) * halfWidth;
+      const ty = Math.sin(mirror.angleRad) * halfWidth;
       return {
         center,
         p1: { x: center.x - tx, y: center.y - ty },
@@ -73,6 +74,10 @@
           ? { initialAimPoint: options }
           : options || {};
       const minBounces = typeof opts.minBounces === 'number' ? opts.minBounces : 1;
+      const mirrorHalfWidth =
+        typeof opts.mirrorHalfWidth === 'number' ? opts.mirrorHalfWidth : this.MIRROR_HALF_WIDTH;
+      const targetHitRadius =
+        typeof opts.targetHitRadius === 'number' ? opts.targetHitRadius : this.TARGET_HIT_RADIUS;
       const segments = [];
       const pathMirrorIds = [];
       const mirrorStates = (mirrors || []).map((m, idx) => ({
@@ -115,7 +120,9 @@
           obstacles,
           playArea,
           lastHitMirrorIdx,
-          step > 0
+          step > 0,
+          mirrorHalfWidth,
+          targetHitRadius
         );
 
         if (hit.kind === 'target') {
@@ -278,7 +285,18 @@
       return Math.round(((rad * 180) / Math.PI + 360) % 360);
     },
 
-    _castNearestRay(origin, dir, mirrors, targetPos, obstacles, playArea, ignoreMirrorIdx, canHitTarget) {
+    _castNearestRay(
+      origin,
+      dir,
+      mirrors,
+      targetPos,
+      obstacles,
+      playArea,
+      ignoreMirrorIdx,
+      canHitTarget,
+      mirrorHalfWidth = this.MIRROR_HALF_WIDTH,
+      targetHitRadius = this.TARGET_HIT_RADIUS
+    ) {
       const wallDist = this._intersectRayPlayArea(origin, dir, playArea);
       let best = {
         kind: 'wall',
@@ -296,7 +314,7 @@
       }
 
       if (canHitTarget) {
-        const targetDist = this._intersectRayCircle(origin, dir, targetPos, this.TARGET_HIT_RADIUS);
+        const targetDist = this._intersectRayCircle(origin, dir, targetPos, targetHitRadius);
         if (targetDist !== null && targetDist < best.t) {
           best = {
             kind: 'target',
@@ -313,7 +331,7 @@
         const ny = Math.cos(mirror.angleRad);
         if (Math.abs(dir.x * nx + dir.y * ny) < this.MIN_GRAZING_DOT) continue;
 
-        const seg = this.getMirrorSegment(mirror);
+        const seg = this.getMirrorSegment(mirror, mirrorHalfWidth);
         const tMirror = this._intersectRaySegment(origin, dir, seg.p1, seg.p2);
         if (tMirror !== null && tMirror < best.t) {
           best = {

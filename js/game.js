@@ -214,7 +214,7 @@
       this._syncHud();
     }
 
-    rotateSelected(dir) {
+    rotateSelected(dir, stepRad = Math.PI / 12) {
       if (this.state !== this.cfg.GAME_STATES.PLAYING) return;
       if (!this.selectedObject) {
         this.sound.playLocked();
@@ -225,7 +225,7 @@
 
       if (this.selectedObject.kind === 'mirror') {
         const mirror = this.selectedObject.ref;
-        mirror.angleRad = this._normalizeAngle(mirror.angleRad + dir * (Math.PI / 12));
+        mirror.angleRad = this._normalizeAngle(mirror.angleRad + dir * stepRad);
         this._recomputeSextantAlignment();
         this._updateChartingProgress();
         this.sound.playClick();
@@ -592,7 +592,11 @@
         this.waypoint,
         obstacles,
         this.cfg.PLAY_AREA,
-        { minBounces: this.horizonMirrors.length }
+        {
+          minBounces: this.horizonMirrors.length,
+          mirrorHalfWidth: level.mirrorHalfWidth,
+          targetHitRadius: level.targetHitRadius
+        }
       );
       this.waypoint.applyReflectionState(this.sextantTrace);
       if (!wasAligned && this.sextantTrace.aligned && this.state === this.cfg.GAME_STATES.PLAYING) {
@@ -882,7 +886,10 @@
         }
       });
       this.input.onSoundToggle(() => this.toggleSound());
-      this.input.onRotate((dir) => this.rotateSelected(dir));
+      this.input.onRotate((payload) => {
+        if (typeof payload === 'number') this.rotateSelected(payload);
+        else this.rotateSelected(payload.dir, payload.stepRad);
+      });
       this.input.onAction(() => {
         if (this.state === this.cfg.GAME_STATES.PLAYING) {
           this.registerValidAction();
@@ -1275,7 +1282,9 @@
       }
 
       const dangerNear = this.movingShoals.some((s) => s.isDangerNear);
-      return { segments, dangerNear, hazardCount };
+      const condition =
+        dangerNear || hazardCount >= 3 ? 'HAZARD' : hazardCount > 0 ? 'SHIFTING' : 'CLEAR';
+      return { segments, dangerNear, hazardCount, condition };
     }
 
     _render() {
@@ -1420,7 +1429,10 @@
         el.hudInstructions.textContent = `${tut.title}: ${tut.text}`;
       } else if (!alignment.opticalAligned) {
         el.hudInstructions.textContent =
-          'Rotate Horizon Mirrors (Click/Drag or Q/E) until the sighting beam locks onto the Sextant.';
+          'Rotate Horizon Mirrors (Click/Drag or Shift+Q/E for fine aim) to lock onto the Sextant.';
+      } else if (this.routeAnalysis && this.routeAnalysis.hazardCount > 0) {
+        el.hudInstructions.textContent =
+          `Sea-lane shifting (${this.routeAnalysis.hazardCount}/8 blocked) — watch hazard diamonds and time your crossing!`;
       } else if (alignment.statusClass === 'aligned') {
         el.hudInstructions.textContent =
           `Sextant ALIGNED & Safe Sea-Lane ACTIVE — follow safe route chevrons to ${level.waypoint.label}!`;

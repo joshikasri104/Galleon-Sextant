@@ -167,9 +167,15 @@
         } else if (event.code === 'KeyM') {
           this._emit(this._soundListeners);
         } else if (event.code === 'KeyQ') {
-          this._emit(this._rotateListeners, -1);
+          this._emit(this._rotateListeners, {
+            dir: -1,
+            stepRad: event.shiftKey ? Math.PI / 60 : Math.PI / 12
+          });
         } else if (event.code === 'KeyE') {
-          this._emit(this._rotateListeners, 1);
+          this._emit(this._rotateListeners, {
+            dir: 1,
+            stepRad: event.shiftKey ? Math.PI / 60 : Math.PI / 12
+          });
         }
 
         const movementActionKeys = [

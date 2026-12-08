@@ -42,6 +42,8 @@
         depthMeters: 42,
         timeLimitSec: 120,
         cannonDifficulty: 0.55,
+        mirrorHalfWidth: 26,
+        targetHitRadius: 30,
         initialGravity: 'DOWN',
         currentAngleRad: Math.PI / 4,
         currentKnots: 10,
@@ -73,11 +75,13 @@
       }),
       Object.freeze({
         id: 2,
-        name: 'Chartroom Reef',
-        subtitle: 'Navigate stronger cross-currents around the sunken chart table.',
+        name: 'Shifting Shoals',
+        subtitle: 'Navigate multiple moving shoals with tighter horizon mirror precision.',
         depthMeters: 56,
         timeLimitSec: 105,
         cannonDifficulty: 1.0,
+        mirrorHalfWidth: 20,
+        targetHitRadius: 19,
         initialGravity: 'DOWN',
         currentAngleRad: (Math.PI * 3) / 4,
         currentKnots: 16,
@@ -104,7 +108,7 @@
           movingShoals: Object.freeze([
             { x: 360, y: 255, w: 112, h: 52, speed: 84, minX: 300, maxX: 820, pattern: 'horizontal', variant: 'fish' },
             { x: 640, y: 410, w: 98, h: 48, speed: -96, minX: 430, maxX: 880, pattern: 'horizontal', variant: 'eel' },
-            { x: 540, y: 240, w: 78, h: 68, speed: 68, minY: 165, maxY: 475, pattern: 'vertical', variant: 'silt' }
+            { x: 540, y: 240, w: 78, h: 68, speed: 74, minY: 165, maxY: 475, pattern: 'vertical', variant: 'silt' }
           ])
         }),
         unlockedByDefault: true
@@ -116,6 +120,8 @@
         depthMeters: 74,
         timeLimitSec: 120,
         cannonDifficulty: 1.25,
+        mirrorHalfWidth: 18,
+        targetHitRadius: 17,
         initialGravity: 'RIGHT',
         currentAngleRad: -Math.PI / 6,
         currentKnots: 20,
@@ -154,6 +160,8 @@
         depthMeters: 98,
         timeLimitSec: 135,
         cannonDifficulty: 1.45,
+        mirrorHalfWidth: 17,
+        targetHitRadius: 15,
         initialGravity: 'UP',
         currentAngleRad: -Math.PI / 2,
         currentKnots: 24,
