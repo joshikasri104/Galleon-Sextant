@@ -24,11 +24,14 @@
       this.actionCount = 0;
       this.totalValidActions = 0;
       this.gravityIndex = 0;
+      this.gravityDirection = this.cfg.GRAVITY_DIRECTIONS[0].id;
       this.gravityShiftCount = 0;
       this.visualGravityAngle = this.cfg.GRAVITY_DIRECTIONS[0].angleRad;
       this.gravityTransition = null;
       this.remainingTimeSec = this.cfg.LEVELS[0].timeLimitSec;
       this.horizonMirrors = [];
+      this.fixedCannonBallasts = [];
+      this.movableBallasts = [];
       this.movingShoals = [];
       this.sextantTrace = null;
       this.routeAnalysis = null;
@@ -170,6 +173,11 @@
       this.gravityIndex = (this.gravityIndex + 1) % this.cfg.GRAVITY_DIRECTIONS.length;
       this.gravityShiftCount += 1;
       const grav = this.getGravityState();
+      this.gravityDirection = grav.id;
+
+      for (const ballast of this.movableBallasts) {
+        ballast.onGravityShift();
+      }
 
       this.gravityTransition = {
         active: true,
@@ -488,7 +496,11 @@
     _recomputeSextantAlignment() {
       const level = this.getCurrentLevel();
       const env = level.environment || {};
-      const obstacles = [...(env.brokenStructures || []), ...(env.cannonBallasts || [])];
+      const obstacles = [
+        ...(env.brokenStructures || []),
+        ...this.fixedCannonBallasts,
+        ...this.movableBallasts
+      ];
       const wasAligned = Boolean(this.sextantTrace && this.sextantTrace.aligned);
       this.sextantTrace = GS.SextantSystem.traceAlignment(
         level.startPos,
@@ -537,9 +549,9 @@
           return { reason: 'Invalid selection: broken timber structure is fixed.' };
         }
       }
-      for (const item of env.cannonBallasts || []) {
+      for (const item of [...this.fixedCannonBallasts, ...this.movableBallasts]) {
         if (this._pointInBox(pt, item)) {
-          return { reason: 'Invalid selection: heavy cannon ballast cannot be moved.' };
+          return { reason: 'Invalid selection: heavy cannon ballast cannot be moved manually.' };
         }
       }
       for (const shoal of this.movingShoals) {
@@ -693,6 +705,11 @@
         this.horizonMirrors[1].angleRad = this._normalizeAngle(ideal2 + Math.PI / 4);
       }
 
+      const cannonSpecs = env.cannonBallasts || [];
+      this.fixedCannonBallasts = cannonSpecs.filter((c) => c.variant !== 'ballast');
+      this.movableBallasts = cannonSpecs
+        .filter((c) => c.variant === 'ballast')
+        .map((c) => new GS.BallastObject(c, this.cfg));
       this.movingShoals = (env.movingShoals || []).map((spec) => new GS.MovingShoal(spec));
       this.selectedObject = null;
       this.hoveredObject = null;
@@ -707,6 +724,7 @@
       this.remainingTimeSec = level.timeLimitSec;
       const idx = this.cfg.GRAVITY_DIRECTIONS.findIndex((g) => g.id === level.initialGravity);
       this.gravityIndex = idx >= 0 ? idx : 0;
+      this.gravityDirection = this.getGravityState().id;
       this.visualGravityAngle = this.getGravityState().angleRad;
       this.gravityTransition = null;
       this._recomputeSextantAlignment();
@@ -880,6 +898,23 @@
         this._collisionCooldown = Math.max(0, this._collisionCooldown - dt);
       }
       const activeGravityAngle = this.visualGravityAngle;
+      const env = level.environment || {};
+      const sextantPedestal = {
+        x: this.waypoint.x - 24,
+        y: this.waypoint.y - 24,
+        w: 48,
+        h: 48
+      };
+      const ballastSolids = [
+        ...(env.brokenStructures || []),
+        ...this.fixedCannonBallasts,
+        ...this.horizonMirrors,
+        ...this.movableBallasts,
+        sextantPedestal
+      ];
+      for (const ballast of this.movableBallasts) {
+        ballast.update(dt, activeGravityAngle, ballastSolids);
+      }
       for (const shoal of this.movingShoals) {
         shoal.update(dt, activeGravityAngle);
       }
@@ -888,6 +923,12 @@
         sail: this.input.getSailAxis()
       };
       this.galleon.update(dt, controls, level.currentAngleRad, activeGravityAngle);
+      this.galleon.resolveSolidCollisions([
+        ...(env.brokenStructures || []),
+        ...this.fixedCannonBallasts,
+        ...this.movableBallasts
+      ]);
+      this._recomputeSextantAlignment();
       this._handleShoalCollisions();
       this.routeAnalysis = this.analyzeSafeRoutes();
       this._updateChartingProgress();
@@ -1007,7 +1048,7 @@
       const renderEnv = {
         brokenStructures: level.environment ? level.environment.brokenStructures : [],
         rigging: level.environment ? level.environment.rigging : [],
-        cannonBallasts: level.environment ? level.environment.cannonBallasts : [],
+        cannonBallasts: [...this.fixedCannonBallasts, ...this.movableBallasts],
         horizonMirrors: this.horizonMirrors
       };
       this.renderer.render({

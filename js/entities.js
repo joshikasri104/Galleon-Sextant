@@ -62,6 +62,57 @@
     }
 
     /**
+     * Resolves circle-vs-AABB collisions against solid chamber obstacles so the vessel
+     * slides cleanly along boundaries instead of passing through them.
+     * @param {Array<{ x: number, y: number, w: number, h: number }>} solidBoxes
+     */
+    resolveSolidCollisions(solidBoxes) {
+      const r = this.playArea.SHIP_RADIUS;
+      for (const box of solidBoxes || []) {
+        const closestX = Math.max(box.x, Math.min(this.x, box.x + box.w));
+        const closestY = Math.max(box.y, Math.min(this.y, box.y + box.h));
+        let dx = this.x - closestX;
+        let dy = this.y - closestY;
+        let distSq = dx * dx + dy * dy;
+
+        if (distSq >= r * r) continue;
+
+        if (distSq < 1e-6) {
+          // Center inside box: push out along nearest edge
+          const leftPen = this.x - box.x;
+          const rightPen = box.x + box.w - this.x;
+          const topPen = this.y - box.y;
+          const bottomPen = box.y + box.h - this.y;
+          const minPen = Math.min(leftPen, rightPen, topPen, bottomPen);
+          if (minPen === leftPen) {
+            this.x = box.x - r;
+          } else if (minPen === rightPen) {
+            this.x = box.x + box.w + r;
+          } else if (minPen === topPen) {
+            this.y = box.y - r;
+          } else {
+            this.y = box.y + box.h + r;
+          }
+          this.speed *= 0.6;
+          continue;
+        }
+
+        const dist = Math.sqrt(distSq);
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const overlap = r - dist;
+        this.x += nx * overlap;
+        this.y += ny * overlap;
+
+        const inwardDot = this.vx * nx + this.vy * ny;
+        if (inwardDot < 0) {
+          this.speed *= 0.72;
+        }
+      }
+      this._clampToPlayArea();
+    }
+
+    /**
      * Returns compass heading in degrees [0, 360) where 0° is North.
      * @returns {number}
      */
@@ -259,7 +310,138 @@
     }
   }
 
+  /**
+   * Movable iron/stone ballast object affected by gravity shifts and solid collisions.
+   */
+  class BallastObject {
+    constructor(spec, config) {
+      this.x = spec.x;
+      this.y = spec.y;
+      this.w = spec.w;
+      this.h = spec.h;
+      this.variant = spec.variant || 'ballast';
+      this.vx = 0;
+      this.vy = 0;
+      this.playArea = config.PLAY_AREA;
+      this.physics = config.BALLAST_PHYSICS;
+    }
+
+    /**
+     * Damps velocity gently at the start of a gravity transition to keep motion stable.
+     */
+    onGravityShift() {
+      this.vx *= 0.35;
+      this.vy *= 0.35;
+    }
+
+    /**
+     * Advances ballast physics using fixed sub-steps, solid boundary clamping,
+     * and axis-separated AABB collision resolution.
+     * @param {number} dt
+     * @param {number} gravityAngle
+     * @param {Array<{ x: number, y: number, w: number, h: number }>} solidBoxes
+     */
+    update(dt, gravityAngle, solidBoxes) {
+      if (dt <= 0) return;
+      const subSteps = Math.max(1, Math.ceil(dt / (1 / 60)));
+      const stepDt = dt / subSteps;
+      const gx = Math.cos(gravityAngle) * this.physics.GRAVITY_ACCEL;
+      const gy = Math.sin(gravityAngle) * this.physics.GRAVITY_ACCEL;
+
+      for (let step = 0; step < subSteps; step += 1) {
+        this.vx += gx * stepDt;
+        this.vy += gy * stepDt;
+
+        const dragFactor = Math.max(0, 1 - this.physics.WATER_DRAG * stepDt);
+        this.vx *= dragFactor;
+        this.vy *= dragFactor;
+
+        const speed = Math.hypot(this.vx, this.vy);
+        if (speed > this.physics.MAX_SPEED) {
+          const scale = this.physics.MAX_SPEED / speed;
+          this.vx *= scale;
+          this.vy *= scale;
+        }
+
+        // X-axis sweep and solid collision resolution
+        this.x += this.vx * stepDt;
+        this._resolveAxisCollisions('x', solidBoxes);
+
+        // Y-axis sweep and solid collision resolution
+        this.y += this.vy * stepDt;
+        this._resolveAxisCollisions('y', solidBoxes);
+      }
+    }
+
+    getBounds() {
+      return { x: this.x, y: this.y, w: this.w, h: this.h };
+    }
+
+    _resolveAxisCollisions(axis, solidBoxes) {
+      const rest = this.physics.RESTITUTION;
+      const area = this.playArea;
+
+      if (axis === 'x') {
+        if (this.x < area.LEFT) {
+          this.x = area.LEFT;
+          if (this.vx < 0) this.vx = -this.vx * rest;
+        } else if (this.x + this.w > area.RIGHT) {
+          this.x = area.RIGHT - this.w;
+          if (this.vx > 0) this.vx = -this.vx * rest;
+        }
+      } else {
+        if (this.y < area.TOP) {
+          this.y = area.TOP;
+          if (this.vy < 0) this.vy = -this.vy * rest;
+        } else if (this.y + this.h > area.BOTTOM) {
+          this.y = area.BOTTOM - this.h;
+          if (this.vy > 0) this.vy = -this.vy * rest;
+        }
+      }
+
+      for (const box of solidBoxes || []) {
+        if (box === this || !this._overlaps(box)) continue;
+
+        if (axis === 'x') {
+          if (this.vx > 0) {
+            this.x = box.x - this.w;
+            this.vx = -this.vx * rest;
+          } else if (this.vx < 0) {
+            this.x = box.x + box.w;
+            this.vx = -this.vx * rest;
+          } else {
+            const pushLeft = this.x + this.w - box.x;
+            const pushRight = box.x + box.w - this.x;
+            this.x = pushLeft <= pushRight ? box.x - this.w : box.x + box.w;
+          }
+        } else {
+          if (this.vy > 0) {
+            this.y = box.y - this.h;
+            this.vy = -this.vy * rest;
+          } else if (this.vy < 0) {
+            this.y = box.y + box.h;
+            this.vy = -this.vy * rest;
+          } else {
+            const pushUp = this.y + this.h - box.y;
+            const pushDown = box.y + box.h - this.y;
+            this.y = pushUp <= pushDown ? box.y - this.h : box.y + box.h;
+          }
+        }
+      }
+    }
+
+    _overlaps(box) {
+      return (
+        this.x < box.x + box.w &&
+        this.x + this.w > box.x &&
+        this.y < box.y + box.h &&
+        this.y + this.h > box.y
+      );
+    }
+  }
+
   GS.Galleon = Galleon;
   GS.CelestialWaypoint = CelestialWaypoint;
   GS.MovingShoal = MovingShoal;
+  GS.BallastObject = BallastObject;
 })(window);

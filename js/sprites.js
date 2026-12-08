@@ -377,14 +377,14 @@
           ctx.stroke();
         }
       } else if (variant === 'ballast') {
-        // Lashed stone & iron ballast block
+        // Movable gravity-reactive iron & stone ballast block with brass straps
         ctx.fillStyle = '#485662';
-        ctx.strokeStyle = '#1b242c';
+        ctx.strokeStyle = colors.BEACON_GOLD;
         ctx.lineWidth = 2;
         ctx.fillRect(x, y, w, h);
         ctx.strokeRect(x, y, w, h);
 
-        ctx.strokeStyle = '#8b7352';
+        ctx.strokeStyle = '#c89d43';
         ctx.lineWidth = 2.5;
         ctx.beginPath();
         ctx.moveTo(x + w * 0.25, y);
@@ -392,6 +392,11 @@
         ctx.moveTo(x + w * 0.75, y);
         ctx.lineTo(x + w * 0.75, y + h);
         ctx.stroke();
+
+        ctx.fillStyle = colors.BEACON_GOLD;
+        ctx.beginPath();
+        ctx.arc(x + w * 0.5, y + h * 0.5, 4, 0, Math.PI * 2);
+        ctx.fill();
       } else {
         // Sunken naval cannon on wooden carriage
         ctx.fillStyle = colors.WOOD_MID;

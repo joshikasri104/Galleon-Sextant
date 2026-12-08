@@ -197,6 +197,12 @@
     }),
     GRAVITY_ACTIONS_PER_SHIFT: 5,
     GRAVITY_TRANSITION_SEC: 0.45,
+    BALLAST_PHYSICS: Object.freeze({
+      GRAVITY_ACCEL: 260,
+      MAX_SPEED: 230,
+      WATER_DRAG: 2.2,
+      RESTITUTION: 0.14
+    }),
     GRAVITY_DIRECTIONS: Object.freeze([
       Object.freeze({ id: 'DOWN', label: '↓ Down', angleRad: Math.PI / 2 }),
       Object.freeze({ id: 'LEFT', label: '← Left', angleRad: Math.PI }),
