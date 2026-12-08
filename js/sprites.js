@@ -833,6 +833,37 @@
       ctx.textAlign = 'center';
       ctx.fillText(`GRAVITY SHIFT · ${transition.label.toUpperCase()}`, cx, cy - 72);
       ctx.restore();
+    },
+
+    /**
+     * Draws a compact step-by-step tutorial banner in the non-playable upper skylight zone.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {{ step: number, total: number, title: string, text: string }} tutorialStep
+     * @param {number} worldWidth
+     */
+    drawTutorialBanner(ctx, tutorialStep, worldWidth) {
+      if (!tutorialStep) return;
+      const w = 640;
+      const h = 44;
+      const x = (worldWidth - w) * 0.5;
+      const y = 22;
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(7, 22, 36, 0.9)';
+      ctx.strokeStyle = '#e6c26e';
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeRect(x, y, w, h);
+
+      ctx.fillStyle = '#e6c26e';
+      ctx.font = '700 11px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(tutorialStep.title, worldWidth * 0.5, y + 16);
+
+      ctx.fillStyle = '#f3ead3';
+      ctx.font = '500 11px "Segoe UI", sans-serif';
+      ctx.fillText(tutorialStep.text, worldWidth * 0.5, y + 34);
+      ctx.restore();
     }
   };
 

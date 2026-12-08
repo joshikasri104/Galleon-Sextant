@@ -128,6 +128,9 @@
       if (scene.gravityTransition && scene.gravityTransition.active) {
         GS.Sprites.drawGravityTransition(ctx, scene.gravityTransition, w, h);
       }
+      if (scene.tutorialStep) {
+        GS.Sprites.drawTutorialBanner(ctx, scene.tutorialStep, w);
+      }
       if (scene.feedbackRipple) {
         GS.Sprites.drawFeedbackRipple(ctx, scene.feedbackRipple);
       }

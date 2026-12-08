@@ -36,14 +36,15 @@
     LEVELS: Object.freeze([
       Object.freeze({
         id: 1,
-        name: 'Stern Gallery',
-        subtitle: 'Calibrate your brass sextant beneath the sunlit stern windows.',
+        name: 'Tutorial Chamber',
+        isTutorial: true,
+        subtitle: 'Learn mirror rotation, horizon alignment, and safe sea-lane charting.',
         depthMeters: 42,
-        timeLimitSec: 90,
-        cannonDifficulty: 0.75,
+        timeLimitSec: 120,
+        cannonDifficulty: 0.55,
         initialGravity: 'DOWN',
         currentAngleRad: Math.PI / 4,
-        currentKnots: 12,
+        currentKnots: 10,
         startPos: Object.freeze({ x: 240, y: 500 }),
         waypoint: Object.freeze({ x: 940, y: 210, label: 'Polaris Sighting' }),
         environment: Object.freeze({
@@ -65,8 +66,7 @@
             { x: 950, y: 578, w: 62, h: 42, variant: 'ballast' }
           ]),
           movingShoals: Object.freeze([
-            { x: 420, y: 315, w: 108, h: 52, speed: 62, minX: 330, maxX: 740, pattern: 'horizontal', variant: 'fish' },
-            { x: 640, y: 215, w: 72, h: 74, speed: 52, minY: 165, maxY: 495, pattern: 'vertical', variant: 'silt' }
+            { x: 450, y: 315, w: 104, h: 48, speed: 48, minX: 350, maxX: 730, pattern: 'horizontal', variant: 'fish' }
           ])
         }),
         unlockedByDefault: true

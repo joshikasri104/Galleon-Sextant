@@ -125,10 +125,16 @@
       }
 
       this.selectedLevelId = levelId;
-      this._applyLevelSetup(this.getCurrentLevel());
+      const level = this.getCurrentLevel();
+      this._applyLevelSetup(level);
       this.state = this.cfg.GAME_STATES.PLAYING;
       this.sound.playLaunch();
-      this._setFeedback(`Level ${levelId} active — align Horizon Mirrors to begin charting.`, 'info');
+      this._setFeedback(
+        level.isTutorial
+          ? 'Welcome to the Sunken Galleon! Click Horizon Mirror #1 to begin Tutorial Step 1/5.'
+          : `Level ${levelId} active — align Horizon Mirrors to begin charting.`,
+        'info'
+      );
       this._renderLevelCards();
       this._syncOverlay();
       this._syncHud();
@@ -336,6 +342,73 @@
         statusClass: 'close',
         opticalAligned: true,
         deltaDeg
+      };
+    }
+
+    /**
+     * Returns the current step-by-step tutorial instruction when playing Level 1.
+     * @returns {{ step: number, total: number, completed: boolean, title: string, text: string } | null}
+     */
+    getTutorialStep() {
+      const level = this.getCurrentLevel();
+      if (!level.isTutorial) return null;
+
+      if (this.routeCharted) {
+        return {
+          step: 5,
+          total: 5,
+          completed: true,
+          title: 'Tutorial Complete!',
+          text: 'You mastered horizon mirror alignment and charted your first Safe Sea-Lane!'
+        };
+      }
+
+      const trace = this.sextantTrace || { aligned: false, mirrorStates: [] };
+      if (trace.aligned) {
+        if (this.chartingProgress >= 45) {
+          return {
+            step: 5,
+            total: 5,
+            completed: false,
+            title: 'Step 5/5 · Reach Polaris Sighting',
+            text: 'Steer into Polaris Sighting along the emerald lane while the shoal is clear!'
+          };
+        }
+        return {
+          step: 4,
+          total: 5,
+          completed: false,
+          title: 'Step 4/5 · Sail Past the Simple Shoal',
+          text: 'Optical Lock achieved! Use W/S and A/D to navigate the Safe Sea-Lane around the shoal.'
+        };
+      }
+
+      if (trace.mirrorStates && trace.mirrorStates[0] && trace.mirrorStates[0].aligned) {
+        return {
+          step: 3,
+          total: 5,
+          completed: false,
+          title: 'Step 3/5 · Basic Horizon Alignment',
+          text: 'Mirror #1 hits Mirror #2! Now click Mirror #2 and rotate (Click/Drag or Q) to lock Polaris.'
+        };
+      }
+
+      if (this.selectedObject && this.selectedObject.kind === 'mirror' && this.selectedObject.ref.id === 1) {
+        return {
+          step: 2,
+          total: 5,
+          completed: false,
+          title: 'Step 2/5 · Rotate Horizon Mirror #1',
+          text: 'Click Mirror #1 again, drag it, or press E twice to aim the beam onto Mirror #2.'
+        };
+      }
+
+      return {
+        step: 1,
+        total: 5,
+        completed: false,
+        title: 'Step 1/5 · Welcome to the Galleon',
+        text: 'Click Horizon Mirror #1 (left brass plate) to select it and learn mirror rotation.'
       };
     }
 
@@ -1222,6 +1295,7 @@
         sextantTrace: this.sextantTrace,
         routeAnalysis: this.routeAnalysis,
         routeCharted: this.routeCharted,
+        tutorialStep: this.state === this.cfg.GAME_STATES.PLAYING ? this.getTutorialStep() : null,
         selectedObject: this.selectedObject,
         hoveredObject: this.hoveredObject,
         feedbackRipple: this.feedback.ripple,
@@ -1251,8 +1325,11 @@
       if (targetView === VIEWS.VICTORY && el.victorySummary) {
         const level = this.getCurrentLevel();
         const total = this.cfg.LEVELS.length;
+        const prefix = level.isTutorial
+          ? 'Tutorial Complete! You mastered horizon alignment & safe sea-lane charting. '
+          : `Level ${level.id} (${level.name}) charted! `;
         el.victorySummary.textContent =
-          `Level ${level.id} (${level.name}) charted! Actions: ${this.totalValidActions} · Time Left: ${this._formatTime(this.remainingTimeSec)} · Objectives: ${this.completedLevels.size}/${total}`;
+          `${prefix}Actions: ${this.totalValidActions} · Time Left: ${this._formatTime(this.remainingTimeSec)} · Objectives: ${this.completedLevels.size}/${total}`;
         if (el.nextLevelBtn) {
           const hasNext = this.cfg.LEVELS.some((l) => l.id === level.id + 1);
           el.nextLevelBtn.hidden = !hasNext;
@@ -1338,6 +1415,9 @@
       } else if (this.routeAnalysis && this.routeAnalysis.dangerNear) {
         el.hudInstructions.textContent =
           'DANGER: Moving shoal nearby! Steer into emerald safe-route segments.';
+      } else if (level.isTutorial) {
+        const tut = this.getTutorialStep();
+        el.hudInstructions.textContent = `${tut.title}: ${tut.text}`;
       } else if (!alignment.opticalAligned) {
         el.hudInstructions.textContent =
           'Rotate Horizon Mirrors (Click/Drag or Q/E) until the sighting beam locks onto the Sextant.';
