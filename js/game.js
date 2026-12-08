@@ -19,6 +19,8 @@
       );
       this.completedLevels = new Set();
       this.levelRecords = new Map();
+      this._storageKey = 'galleon_sextant_progress_v1';
+      this._loadProgression();
       this.elapsedTime = 0;
       this.lastFrameTime = 0;
       this.actionCount = 0;
@@ -584,6 +586,7 @@
       if (nextLevel) {
         this.unlockedLevels.add(nextLevel.id);
       }
+      this._saveProgression();
 
       this.state = this.cfg.GAME_STATES.VICTORY;
       this.activeView = this.cfg.MENU_VIEWS.VICTORY;
@@ -1530,6 +1533,42 @@
         .padStart(2, '0');
       const secs = (whole % 60).toString().padStart(2, '0');
       return `${mins}:${secs}`;
+    }
+
+    _loadProgression() {
+      try {
+        if (!global.localStorage) return;
+        const raw = global.localStorage.getItem(this._storageKey);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.unlocked)) {
+          for (const id of parsed.unlocked) {
+            if (this.cfg.LEVELS.some((l) => l.id === id)) this.unlockedLevels.add(id);
+          }
+        }
+        if (Array.isArray(parsed.completed)) {
+          for (const id of parsed.completed) {
+            if (this.cfg.LEVELS.some((l) => l.id === id)) this.completedLevels.add(id);
+          }
+        }
+      } catch (err) {
+        // Ignore storage read errors in restricted environments.
+      }
+    }
+
+    _saveProgression() {
+      try {
+        if (!global.localStorage) return;
+        global.localStorage.setItem(
+          this._storageKey,
+          JSON.stringify({
+            unlocked: [...this.unlockedLevels],
+            completed: [...this.completedLevels]
+          })
+        );
+      } catch (err) {
+        // Ignore storage write errors in restricted environments.
+      }
     }
   }
 

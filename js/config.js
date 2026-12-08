@@ -121,7 +121,7 @@
             { x: 560, y: 130, w: 74, h: 62, speed: 74, minY: 120, maxY: 510, pattern: 'vertical', variant: 'silt' }
           ])
         }),
-        unlockedByDefault: true
+        unlockedByDefault: false
       }),
       Object.freeze({
         id: 3,
