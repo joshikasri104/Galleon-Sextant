@@ -190,16 +190,18 @@
       SAIL_ADJUST_RATE: 0.9,
       MAX_SPEED: 195,
       DRAG: 1.6,
-      GRAVITY_DRIFT: 24,
+      GRAVITY_DRIFT: 34,
       KNOTS_PER_PX: 0.065,
       WAKE_INTERVAL: 0.07,
       MAX_WAKE_POINTS: 28
     }),
+    GRAVITY_ACTIONS_PER_SHIFT: 5,
+    GRAVITY_TRANSITION_SEC: 0.45,
     GRAVITY_DIRECTIONS: Object.freeze([
       Object.freeze({ id: 'DOWN', label: '↓ Down', angleRad: Math.PI / 2 }),
-      Object.freeze({ id: 'RIGHT', label: '→ Right', angleRad: 0 }),
+      Object.freeze({ id: 'LEFT', label: '← Left', angleRad: Math.PI }),
       Object.freeze({ id: 'UP', label: '↑ Up', angleRad: -Math.PI / 2 }),
-      Object.freeze({ id: 'LEFT', label: '← Left', angleRad: Math.PI })
+      Object.freeze({ id: 'RIGHT', label: '→ Right', angleRad: 0 })
     ]),
     SEXTANT_THRESHOLDS: Object.freeze({
       ALIGNED_DEG: 12,

@@ -58,7 +58,7 @@
       this.x += this.vx * dt;
       this.y += this.vy * dt;
       this._clampToPlayArea();
-      this._updateWake(dt);
+      this._updateWake(dt, gravityAngle);
     }
 
     /**
@@ -114,7 +114,7 @@
       }
     }
 
-    _updateWake(dt) {
+    _updateWake(dt, gravityAngle = Math.PI / 2) {
       this._wakeTimer += dt;
       if (this._wakeTimer >= this.cfg.WAKE_INTERVAL && this.speed > 12) {
         this._wakeTimer = 0;
@@ -126,9 +126,12 @@
         }
       }
 
+      const buoyantX = -Math.cos(gravityAngle) * 12 * dt;
+      const buoyantY = -Math.sin(gravityAngle) * 12 * dt;
       for (let i = this.wake.length - 1; i >= 0; i -= 1) {
         this.wake[i].alpha -= dt * 0.55;
-        this.wake[i].y -= dt * 10;
+        this.wake[i].x += buoyantX;
+        this.wake[i].y += buoyantY;
         if (this.wake[i].alpha <= 0) {
           this.wake.splice(i, 1);
         }
@@ -193,12 +196,14 @@
     }
 
     /**
-     * Continuously updates shoal position according to its assigned movement pattern.
+     * Continuously updates shoal position according to its movement pattern and active gravity.
      * @param {number} dt
+     * @param {number} [gravityAngle]
      */
-    update(dt) {
+    update(dt, gravityAngle = Math.PI / 2) {
       if (this.pattern === 'vertical') {
-        this.y += this.speed * this.dir * dt;
+        const gravBoost = 1 + Math.sin(gravityAngle) * this.dir * 0.18;
+        this.y += this.speed * gravBoost * this.dir * dt;
         if (this.y <= this.minY) {
           this.y = this.minY;
           this.dir = 1;
@@ -213,14 +218,15 @@
         const angularRate = this.speed / Math.max(40, this.ampX);
         const prevX = this.x;
         this.phase += angularRate * dt;
-        this.x = this.anchorX + Math.sin(this.phase) * this.ampX;
-        this.y = this.anchorY + Math.sin(this.phase * 2) * this.ampY * 0.65;
+        this.x = this.anchorX + Math.sin(this.phase) * this.ampX + Math.cos(gravityAngle) * 14;
+        this.y = this.anchorY + Math.sin(this.phase * 2) * this.ampY * 0.65 + Math.sin(gravityAngle) * 10;
         this.dir = this.x >= prevX ? 1 : -1;
         return;
       }
 
-      // Default horizontal patrol
-      this.x += this.speed * this.dir * dt;
+      // Default horizontal patrol modulated by horizontal gravity component
+      const gravBoost = 1 + Math.cos(gravityAngle) * this.dir * 0.18;
+      this.x += this.speed * gravBoost * this.dir * dt;
       if (this.x <= this.minX) {
         this.x = this.minX;
         this.dir = 1;

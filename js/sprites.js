@@ -751,6 +751,51 @@
       ctx.fillText('SAFE SEA-LANE CHARTED', mx, my);
 
       ctx.restore();
+    },
+
+    /**
+     * Renders an animated rotational pulse and directional banner during a gravity shift.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {{ active: boolean, fromAngle: number, delta: number, elapsed: number, duration: number, label: string }} transition
+     * @param {number} worldWidth
+     * @param {number} worldHeight
+     */
+    drawGravityTransition(ctx, transition, worldWidth, worldHeight) {
+      if (!transition || !transition.active) return;
+      const t = Math.min(1, transition.elapsed / transition.duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const alpha = Math.max(0, 1 - t);
+      const cx = worldWidth * 0.5;
+      const cy = worldHeight * 0.5;
+      const currentAngle = transition.fromAngle + transition.delta * eased;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = '#7de8b2';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 48 + eased * 135, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(currentAngle);
+      ctx.strokeStyle = '#e6c26e';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(68, 0);
+      ctx.lineTo(54, -10);
+      ctx.moveTo(68, 0);
+      ctx.lineTo(54, 10);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = '#e6c26e';
+      ctx.font = '700 13px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`GRAVITY SHIFT · ${transition.label.toUpperCase()}`, cx, cy - 72);
+      ctx.restore();
     }
   };
 

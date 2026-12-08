@@ -22,7 +22,11 @@
       this.elapsedTime = 0;
       this.lastFrameTime = 0;
       this.actionCount = 0;
+      this.totalValidActions = 0;
       this.gravityIndex = 0;
+      this.gravityShiftCount = 0;
+      this.visualGravityAngle = this.cfg.GRAVITY_DIRECTIONS[0].angleRad;
+      this.gravityTransition = null;
       this.remainingTimeSec = this.cfg.LEVELS[0].timeLimitSec;
       this.horizonMirrors = [];
       this.movingShoals = [];
@@ -137,12 +141,51 @@
       return false;
     }
 
-    shiftGravity() {
-      if (this.state !== this.cfg.GAME_STATES.PLAYING) return;
+    /**
+     * Records one valid gameplay action during PLAYING state and rotates gravity
+     * 90 degrees clockwise after every fifth valid action, resetting the counter.
+     * Menu clicks and invalid actions must never call this method.
+     * @returns {boolean} True if a gravity shift occurred on this action.
+     */
+    registerValidAction() {
+      if (this.state !== this.cfg.GAME_STATES.PLAYING) return false;
+
+      this.actionCount += 1;
+      this.totalValidActions += 1;
+
+      if (this.actionCount >= this.cfg.GRAVITY_ACTIONS_PER_SHIFT) {
+        this.actionCount = 0;
+        this.shiftGravityClockwise();
+        return true;
+      }
+      return false;
+    }
+
+    /**
+     * Rotates gravity 90 degrees clockwise (Down -> Left -> Up -> Right -> Down)
+     * and starts an animated gravity transition.
+     */
+    shiftGravityClockwise() {
+      const fromAngle = this.visualGravityAngle;
       this.gravityIndex = (this.gravityIndex + 1) % this.cfg.GRAVITY_DIRECTIONS.length;
+      this.gravityShiftCount += 1;
       const grav = this.getGravityState();
-      this.sound.playClick();
-      this._setFeedback(`Gravity shifted to ${grav.label}.`, 'info');
+
+      this.gravityTransition = {
+        active: true,
+        fromAngle,
+        delta: Math.PI / 2,
+        targetAngle: grav.angleRad,
+        elapsed: 0,
+        duration: this.cfg.GRAVITY_TRANSITION_SEC,
+        label: grav.label
+      };
+
+      this.sound.playLaunch();
+      this._setFeedback(
+        `5th valid action! Gravity rotated 90° clockwise to ${grav.label}.`,
+        'info'
+      );
       this._syncHud();
     }
 
@@ -161,14 +204,20 @@
         this._recomputeSextantAlignment();
         this._updateChartingProgress();
         this.sound.playClick();
-        this._setFeedback(
-          `Rotated ${this.selectedObject.label} to ${this._angleDegLabel(mirror.angleRad)}° (${this.sextantTrace.statusLabel}).`,
-          this.sextantTrace.aligned ? 'good' : 'info'
-        );
+        const shifted = this.registerValidAction();
+        if (!shifted) {
+          this._setFeedback(
+            `Rotated ${this.selectedObject.label} to ${this._angleDegLabel(mirror.angleRad)}° (${this.sextantTrace.statusLabel}).`,
+            this.sextantTrace.aligned ? 'good' : 'info'
+          );
+        }
       } else if (this.selectedObject.kind === 'sextant') {
         this.waypoint.armOffset = (this.waypoint.armOffset || 0) + dir * 0.2;
         this.sound.playClick();
-        this._setFeedback(`Adjusted ${this.selectedObject.label} vernier arm.`, 'good');
+        const shifted = this.registerValidAction();
+        if (!shifted) {
+          this._setFeedback(`Adjusted ${this.selectedObject.label} vernier arm.`, 'good');
+        }
       } else {
         this.sound.playLocked();
         this._setFeedback('Use A / D or Arrow keys to steer the vessel.', 'warn');
@@ -523,6 +572,7 @@
           this._dragRotated = false;
         } else {
           this._draggingMirror = null;
+          this.registerValidAction();
         }
         this._syncHud();
         return;
@@ -582,24 +632,31 @@
       if (this.state !== this.cfg.GAME_STATES.PLAYING) return;
 
       if (this._dragRotated) {
-        this.actionCount += 1;
         this._recomputeSextantAlignment();
         this._updateChartingProgress();
         this.sound.playClick();
-        this._setFeedback(
-          `Set ${mirror.label} to ${this._angleDegLabel(mirror.angleRad)}° (${this.sextantTrace.statusLabel}).`,
-          this.sextantTrace.aligned ? 'good' : 'info'
-        );
+        const shifted = this.registerValidAction();
+        if (!shifted) {
+          this._setFeedback(
+            `Set ${mirror.label} to ${this._angleDegLabel(mirror.angleRad)}° (${this.sextantTrace.statusLabel}).`,
+            this.sextantTrace.aligned ? 'good' : 'info'
+          );
+        }
       } else if (this._wasAlreadySelectedOnDown) {
         mirror.angleRad = this._normalizeAngle(mirror.angleRad + Math.PI / 12);
-        this.actionCount += 1;
         this._recomputeSextantAlignment();
         this._updateChartingProgress();
         this.sound.playClick();
-        this._setFeedback(
-          `Rotated ${mirror.label} to ${this._angleDegLabel(mirror.angleRad)}° (${this.sextantTrace.statusLabel}).`,
-          this.sextantTrace.aligned ? 'good' : 'info'
-        );
+        const shifted = this.registerValidAction();
+        if (!shifted) {
+          this._setFeedback(
+            `Rotated ${mirror.label} to ${this._angleDegLabel(mirror.angleRad)}° (${this.sextantTrace.statusLabel}).`,
+            this.sextantTrace.aligned ? 'good' : 'info'
+          );
+        }
+      } else {
+        // Initial click selection of a mirror counts as 1 valid action
+        this.registerValidAction();
       }
       this._syncHud();
     }
@@ -641,6 +698,8 @@
       this.hoveredObject = null;
       this._draggingMirror = null;
       this.actionCount = 0;
+      this.totalValidActions = 0;
+      this.gravityShiftCount = 0;
       this.collisionCount = 0;
       this._collisionCooldown = 0;
       this.chartingProgress = 0;
@@ -648,6 +707,8 @@
       this.remainingTimeSec = level.timeLimitSec;
       const idx = this.cfg.GRAVITY_DIRECTIONS.findIndex((g) => g.id === level.initialGravity);
       this.gravityIndex = idx >= 0 ? idx : 0;
+      this.visualGravityAngle = this.getGravityState().angleRad;
+      this.gravityTransition = null;
       this._recomputeSextantAlignment();
       this.routeAnalysis = this.analyzeSafeRoutes();
     }
@@ -707,11 +768,10 @@
         }
       });
       this.input.onSoundToggle(() => this.toggleSound());
-      this.input.onGravityShift(() => this.shiftGravity());
       this.input.onRotate((dir) => this.rotateSelected(dir));
       this.input.onAction(() => {
         if (this.state === this.cfg.GAME_STATES.PLAYING) {
-          this.actionCount += 1;
+          this.registerValidAction();
           this._syncHud();
         }
       });
@@ -800,7 +860,7 @@
     _update(dt) {
       const level = this.getCurrentLevel();
       this.elapsedTime += dt;
-      this.renderer.updateAmbient(dt, level.currentAngleRad);
+      this.renderer.updateAmbient(dt, level.currentAngleRad, this.visualGravityAngle);
       this.waypoint.update(dt);
 
       if (this.feedback.ripple) {
@@ -814,18 +874,20 @@
         return;
       }
 
+      this._updateGravityTransition(dt);
       this.remainingTimeSec = Math.max(0, this.remainingTimeSec - dt);
       if (this._collisionCooldown > 0) {
         this._collisionCooldown = Math.max(0, this._collisionCooldown - dt);
       }
+      const activeGravityAngle = this.visualGravityAngle;
       for (const shoal of this.movingShoals) {
-        shoal.update(dt);
+        shoal.update(dt, activeGravityAngle);
       }
       const controls = {
         steer: this.input.getSteerAxis(),
         sail: this.input.getSailAxis()
       };
-      this.galleon.update(dt, controls, level.currentAngleRad, this.getGravityState().angleRad);
+      this.galleon.update(dt, controls, level.currentAngleRad, activeGravityAngle);
       this._handleShoalCollisions();
       this.routeAnalysis = this.analyzeSafeRoutes();
       this._updateChartingProgress();
@@ -839,6 +901,22 @@
       }
 
       this._syncHud();
+    }
+
+    _updateGravityTransition(dt) {
+      if (!this.gravityTransition || !this.gravityTransition.active) {
+        this.visualGravityAngle = this.getGravityState().angleRad;
+        return;
+      }
+      this.gravityTransition.elapsed += dt;
+      const rawT = Math.min(1, this.gravityTransition.elapsed / this.gravityTransition.duration);
+      const easedT = 1 - Math.pow(1 - rawT, 3);
+      this.visualGravityAngle = this.gravityTransition.fromAngle + this.gravityTransition.delta * easedT;
+
+      if (rawT >= 1) {
+        this.visualGravityAngle = this.getGravityState().angleRad;
+        this.gravityTransition.active = false;
+      }
     }
 
     _handleShoalCollisions() {
@@ -944,9 +1022,10 @@
         selectedObject: this.selectedObject,
         hoveredObject: this.hoveredObject,
         feedbackRipple: this.feedback.ripple,
+        gravityTransition: this.gravityTransition,
         elapsedTime: this.elapsedTime,
         windAngle: level.currentAngleRad,
-        gravityAngle: this.getGravityState().angleRad
+        gravityAngle: this.visualGravityAngle
       });
     }
 
@@ -970,7 +1049,7 @@
         const level = this.getCurrentLevel();
         const total = this.cfg.LEVELS.length;
         el.victorySummary.textContent =
-          `Level ${level.id} (${level.name}) charted! Actions: ${this.actionCount} · Time Left: ${this._formatTime(this.remainingTimeSec)} · Objectives: ${this.completedLevels.size}/${total}`;
+          `Level ${level.id} (${level.name}) charted! Actions: ${this.totalValidActions} · Time Left: ${this._formatTime(this.remainingTimeSec)} · Objectives: ${this.completedLevels.size}/${total}`;
         if (el.nextLevelBtn) {
           const hasNext = this.cfg.LEVELS.some((l) => l.id === level.id + 1);
           el.nextLevelBtn.hidden = !hasNext;
@@ -1007,8 +1086,14 @@
       const speedKnots = this.galleon.getSpeedKnots().toFixed(1);
 
       el.hudLevel.textContent = `${level.id} · ${level.name}`;
-      el.hudActions.textContent = String(this.actionCount);
+      el.hudActions.textContent = `${this.actionCount} / ${this.cfg.GRAVITY_ACTIONS_PER_SHIFT}`;
       el.hudGravity.textContent = gravity.label;
+      if (el.hudGravity.classList) {
+        el.hudGravity.classList.toggle(
+          'gravity-shifting',
+          Boolean(this.gravityTransition && this.gravityTransition.active)
+        );
+      }
       el.hudSextant.textContent = alignment.label;
       el.hudSextant.className = `metric-value status-badge ${alignment.statusClass}`;
       el.hudTimer.textContent = this._formatTime(this.remainingTimeSec);

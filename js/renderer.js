@@ -38,14 +38,17 @@
     }
 
     /**
-     * Advances ambient underwater motion (currents, bubbles, marine motes, and background fish).
+     * Advances ambient underwater motion (currents, bubbles rising opposite gravity, motes, and fish).
      * @param {number} dt
      * @param {number} currentAngle
+     * @param {number} [gravityAngle]
      */
-    updateAmbient(dt, currentAngle) {
+    updateAmbient(dt, currentAngle, gravityAngle = Math.PI / 2) {
       const { WORLD_WIDTH: w, WORLD_HEIGHT: h } = this.cfg;
       const dx = Math.cos(currentAngle) * 42 * dt;
       const dy = Math.sin(currentAngle) * 42 * dt;
+      const riseX = -Math.cos(gravityAngle);
+      const riseY = -Math.sin(gravityAngle);
 
       for (const p of this.windParticles) {
         p.x = (p.x + dx + w) % w;
@@ -53,17 +56,15 @@
       }
 
       for (const b of this.bubbles) {
-        b.y -= b.speed * dt;
-        b.x += Math.sin(b.y * 0.03 + b.phase) * 14 * dt;
-        if (b.y < -20) {
-          b.y = h - 30;
-          b.x = 110 + Math.random() * (w - 220);
-        }
+        b.x = (b.x + riseX * b.speed * dt + w) % w;
+        b.y = (b.y + riseY * b.speed * dt + h) % h;
       }
 
+      const gravX = Math.cos(gravityAngle) * 14 * dt;
+      const gravY = Math.sin(gravityAngle) * 14 * dt;
       for (const m of this.motes) {
-        m.x = (m.x + (dx * 0.35 + m.vx * dt) + w) % w;
-        m.y = (m.y + m.vy * dt + h) % h;
+        m.x = (m.x + (dx * 0.35 + gravX + m.vx * dt) + w) % w;
+        m.y = (m.y + (gravY + m.vy * dt) + h) % h;
       }
 
       for (const f of this.fish) {
@@ -123,6 +124,9 @@
       }
       if (scene.routeCharted) {
         GS.Sprites.drawChartedConfirmation(ctx, scene.startPos, scene.waypoint, scene.elapsedTime);
+      }
+      if (scene.gravityTransition && scene.gravityTransition.active) {
+        GS.Sprites.drawGravityTransition(ctx, scene.gravityTransition, w, h);
       }
       if (scene.feedbackRipple) {
         GS.Sprites.drawFeedbackRipple(ctx, scene.feedbackRipple);

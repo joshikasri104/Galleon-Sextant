@@ -17,7 +17,6 @@
       this._pauseListeners = [];
       this._restartListeners = [];
       this._soundListeners = [];
-      this._gravityListeners = [];
       this._rotateListeners = [];
       this._actionListeners = [];
       this._pointerDownListeners = [];
@@ -56,10 +55,6 @@
       this._soundListeners.push(callback);
     }
 
-    onGravityShift(callback) {
-      this._gravityListeners.push(callback);
-    }
-
     /**
      * Registers a callback for keyboard rotation (-1 CCW via Q, +1 CW via E).
      * @param {Function} callback
@@ -68,6 +63,10 @@
       this._rotateListeners.push(callback);
     }
 
+    /**
+     * Registers a callback for discrete movement/helm actions (WASD / Arrow keys).
+     * @param {Function} callback
+     */
     onAction(callback) {
       this._actionListeners.push(callback);
     }
@@ -167,15 +166,13 @@
           this._emit(this._restartListeners);
         } else if (event.code === 'KeyM') {
           this._emit(this._soundListeners);
-        } else if (event.code === 'KeyG') {
-          this._emit(this._gravityListeners);
         } else if (event.code === 'KeyQ') {
           this._emit(this._rotateListeners, -1);
         } else if (event.code === 'KeyE') {
           this._emit(this._rotateListeners, 1);
         }
 
-        const actionKeys = [
+        const movementActionKeys = [
           'KeyW',
           'KeyA',
           'KeyS',
@@ -183,12 +180,9 @@
           'ArrowUp',
           'ArrowDown',
           'ArrowLeft',
-          'ArrowRight',
-          'KeyG',
-          'KeyQ',
-          'KeyE'
+          'ArrowRight'
         ];
-        if (actionKeys.includes(event.code)) {
+        if (movementActionKeys.includes(event.code)) {
           this._emit(this._actionListeners, event.code);
         }
       }

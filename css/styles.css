@@ -131,6 +131,11 @@ body {
   color: var(--status-bad);
 }
 
+#hud-gravity.gravity-shifting {
+  color: var(--status-good);
+  text-shadow: 0 0 10px rgba(125, 232, 178, 0.55);
+}
+
 .hud-controls {
   display: flex;
   align-items: center;
