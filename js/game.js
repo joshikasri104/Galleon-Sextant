@@ -4,7 +4,7 @@
   const GS = (global.GalleonSextant = global.GalleonSextant || {});
 
   /**
-   * Coordinates the game loop, menu navigation, level selection, sound state, and HUD sync.
+   * Coordinates the game loop, menu navigation, level state, HUD updates, and audio feedback.
    */
   class Game {
     constructor(elements) {
@@ -18,6 +18,9 @@
       );
       this.elapsedTime = 0;
       this.lastFrameTime = 0;
+      this.actionCount = 0;
+      this.gravityIndex = 0;
+      this.remainingTimeSec = this.cfg.LEVELS[0].timeLimitSec;
       this._rafId = null;
       this._resizeObserver = null;
 
@@ -31,6 +34,7 @@
       );
       this.renderer = new GS.Renderer(elements.canvas, this.cfg);
 
+      this._applyLevelSetup(this.getCurrentLevel());
       this._bindEvents();
       this._renderLevelCards();
       this._syncSoundButtons();
@@ -65,6 +69,14 @@
     }
 
     /**
+     * Returns the active gravity descriptor from CONFIG.GRAVITY_DIRECTIONS.
+     * @returns {{ id: string, label: string, angleRad: number }}
+     */
+    getGravityState() {
+      return this.cfg.GRAVITY_DIRECTIONS[this.gravityIndex] || this.cfg.GRAVITY_DIRECTIONS[0];
+    }
+
+    /**
      * Checks whether a level ID is unlocked.
      * @param {number} levelId
      * @returns {boolean}
@@ -76,6 +88,7 @@
     /**
      * Launches the specified unlocked level (or resumes if already paused on it).
      * @param {number} [levelId]
+     * @returns {boolean}
      */
     play(levelId = this.selectedLevelId) {
       if (!this.isLevelUnlocked(levelId)) {
@@ -93,19 +106,35 @@
       }
 
       this.selectedLevelId = levelId;
-      const level = this.getCurrentLevel();
-      this.galleon.reset();
-      this.waypoint = new GS.CelestialWaypoint(
-        level.waypoint.x,
-        level.waypoint.y,
-        level.waypoint.label
-      );
+      this._applyLevelSetup(this.getCurrentLevel());
       this.state = this.cfg.GAME_STATES.PLAYING;
       this.sound.playLaunch();
       this._renderLevelCards();
       this._syncOverlay();
       this._syncHud();
       return true;
+    }
+
+    /**
+     * Restarts the active level immediately and enters PLAYING state.
+     */
+    restartLevel() {
+      if (!this.isLevelUnlocked(this.selectedLevelId)) return;
+      this.sound.playLaunch();
+      this._applyLevelSetup(this.getCurrentLevel());
+      this.state = this.cfg.GAME_STATES.PLAYING;
+      this._syncOverlay();
+      this._syncHud();
+    }
+
+    /**
+     * Cycles gravity direction during active gameplay.
+     */
+    shiftGravity() {
+      if (this.state !== this.cfg.GAME_STATES.PLAYING) return;
+      this.gravityIndex = (this.gravityIndex + 1) % this.cfg.GRAVITY_DIRECTIONS.length;
+      this.sound.playClick();
+      this._syncHud();
     }
 
     /**
@@ -124,11 +153,7 @@
 
       this.sound.playClick();
       this.selectedLevelId = level.id;
-      this.waypoint = new GS.CelestialWaypoint(
-        level.waypoint.x,
-        level.waypoint.y,
-        level.waypoint.label
-      );
+      this._applyLevelSetup(level);
       this.elements.levelsStatus.textContent = `Level ${level.id} — ${level.name} selected. Ready to dive.`;
       this._renderLevelCards();
       this._syncHud();
@@ -155,7 +180,7 @@
       this.sound.playClick();
       this.state = this.cfg.GAME_STATES.TITLE;
       this.activeView = this.cfg.MENU_VIEWS.MAIN;
-      this.galleon.reset();
+      this._applyLevelSetup(this.getCurrentLevel());
       this._syncOverlay();
       this._syncHud();
     }
@@ -190,6 +215,65 @@
       this._syncSoundButtons();
     }
 
+    /**
+     * Computes sextant alignment classification and angular delta in degrees.
+     * @returns {{ label: string, statusClass: string, deltaDeg: number }}
+     */
+    getSextantAlignment() {
+      const deltaDeg = this.galleon.getBearingDeltaDegrees(this.waypoint);
+      const { ALIGNED_DEG, CLOSE_DEG } = this.cfg.SEXTANT_THRESHOLDS;
+
+      if (deltaDeg <= ALIGNED_DEG) {
+        return { label: `ALIGNED (±${Math.round(deltaDeg)}°)`, statusClass: 'aligned', deltaDeg };
+      }
+      if (deltaDeg <= CLOSE_DEG) {
+        return { label: `CLOSE (±${Math.round(deltaDeg)}°)`, statusClass: 'close', deltaDeg };
+      }
+      return { label: `OFF (${Math.round(deltaDeg)}°)`, statusClass: 'misaligned', deltaDeg };
+    }
+
+    /**
+     * Computes Safe Sea-Lane progress percentage [0, 100] from level startPos to waypoint.
+     * @returns {number}
+     */
+    getSafeLaneProgress() {
+      const level = this.getCurrentLevel();
+      const start = level.startPos;
+      const end = level.waypoint;
+      const dx = end.x - start.x;
+      const dy = end.y - start.y;
+      const lenSq = dx * dx + dy * dy;
+      if (lenSq <= 0) return 0;
+
+      const t = ((this.galleon.x - start.x) * dx + (this.galleon.y - start.y) * dy) / lenSq;
+      const clampedT = Math.max(0, Math.min(1, t));
+
+      const projX = start.x + clampedT * dx;
+      const projY = start.y + clampedT * dy;
+      const distFromLane = Math.hypot(this.galleon.x - projX, this.galleon.y - projY);
+      const halfWidth = this.cfg.SEXTANT_THRESHOLDS.LANE_HALF_WIDTH;
+      const laneFactor = distFromLane <= halfWidth ? 1 : Math.max(0.25, 1 - (distFromLane - halfWidth) / 180);
+
+      return Math.round(clampedT * laneFactor * 100);
+    }
+
+    _applyLevelSetup(level) {
+      const initialBearing = Math.atan2(
+        level.waypoint.y - level.startPos.y,
+        level.waypoint.x - level.startPos.x
+      );
+      this.galleon.reset(level.startPos, initialBearing - 0.35);
+      this.waypoint = new GS.CelestialWaypoint(
+        level.waypoint.x,
+        level.waypoint.y,
+        level.waypoint.label
+      );
+      this.actionCount = 0;
+      this.remainingTimeSec = level.timeLimitSec;
+      const idx = this.cfg.GRAVITY_DIRECTIONS.findIndex((g) => g.id === level.initialGravity);
+      this.gravityIndex = idx >= 0 ? idx : 0;
+    }
+
     _bindEvents() {
       const el = this.elements;
       const VIEWS = this.cfg.MENU_VIEWS;
@@ -206,16 +290,26 @@
       el.controlsBackBtn.addEventListener('click', () => this.showMenuView(VIEWS.MAIN));
 
       el.resumeBtn.addEventListener('click', () => this.play(this.selectedLevelId));
+      el.pauseRestartBtn.addEventListener('click', () => this.restartLevel());
       el.mainMenuBtn.addEventListener('click', () => this.returnToMainMenu());
 
+      el.hudPauseBtn.addEventListener('click', () => this.togglePause());
+      el.hudRestartBtn.addEventListener('click', () => this.restartLevel());
       el.soundToggleBtn.addEventListener('click', () => this.toggleSound());
       el.hudSoundBtn.addEventListener('click', () => this.toggleSound());
       el.pauseSoundBtn.addEventListener('click', () => this.toggleSound());
 
       this.input.onPauseToggle(() => this.togglePause());
       this.input.onSoundToggle(() => this.toggleSound());
-      global.addEventListener('resize', () => this.renderer.resize());
+      this.input.onGravityShift(() => this.shiftGravity());
+      this.input.onAction(() => {
+        if (this.state === this.cfg.GAME_STATES.PLAYING) {
+          this.actionCount += 1;
+          this._syncHud();
+        }
+      });
 
+      global.addEventListener('resize', () => this.renderer.resize());
       if (typeof global.ResizeObserver === 'function') {
         this._resizeObserver = new global.ResizeObserver(() => this.renderer.resize());
         this._resizeObserver.observe(el.canvas);
@@ -262,7 +356,7 @@
 
         const metaSpan = document.createElement('span');
         metaSpan.className = 'level-meta';
-        metaSpan.textContent = `Depth ${level.depthMeters} m · Current ${level.currentKnots} kn`;
+        metaSpan.textContent = `Depth ${level.depthMeters} m · Time ${this._formatTime(level.timeLimitSec)}`;
 
         card.append(topRow, nameSpan, descSpan, metaSpan);
         card.addEventListener('click', () => this.selectLevel(level.id));
@@ -298,11 +392,12 @@
         return;
       }
 
+      this.remainingTimeSec = Math.max(0, this.remainingTimeSec - dt);
       const controls = {
         steer: this.input.getSteerAxis(),
         sail: this.input.getSailAxis()
       };
-      this.galleon.update(dt, controls, level.currentAngleRad);
+      this.galleon.update(dt, controls, level.currentAngleRad, this.getGravityState().angleRad);
       this._syncHud();
     }
 
@@ -311,8 +406,10 @@
       this.renderer.render({
         galleon: this.galleon,
         waypoint: this.waypoint,
+        startPos: level.startPos,
         elapsedTime: this.elapsedTime,
-        windAngle: level.currentAngleRad
+        windAngle: level.currentAngleRad,
+        gravityAngle: this.getGravityState().angleRad
       });
     }
 
@@ -345,21 +442,54 @@
     }
 
     _syncHud() {
+      const el = this.elements;
       const level = this.getCurrentLevel();
+      const gravity = this.getGravityState();
+      const alignment = this.getSextantAlignment();
+      const laneProgress = this.getSafeLaneProgress();
       const headingDeg = Math.round(this.galleon.getCompassDegrees())
         .toString()
         .padStart(3, '0');
       const speedKnots = this.galleon.getSpeedKnots().toFixed(1);
-      const currentDeg = Math.round(GS.radToCompassDegrees(level.currentAngleRad))
-        .toString()
-        .padStart(3, '0');
 
-      this.elements.hudLevel.textContent = `${level.id} · ${level.name}`;
-      this.elements.hudHeading.textContent = `${headingDeg}°`;
-      this.elements.hudSpeed.textContent = `${speedKnots} kn`;
-      this.elements.hudWind.textContent = `${currentDeg}° · ${level.currentKnots} kn`;
-      this.elements.hudDepth.textContent = `${level.depthMeters} m`;
-      this.elements.hudState.textContent = this.state;
+      el.hudLevel.textContent = `${level.id} · ${level.name}`;
+      el.hudActions.textContent = String(this.actionCount);
+      el.hudGravity.textContent = gravity.label;
+      el.hudSextant.textContent = alignment.label;
+      el.hudSextant.className = `metric-value status-badge ${alignment.statusClass}`;
+      el.hudTimer.textContent = this._formatTime(this.remainingTimeSec);
+      el.hudLaneProgress.textContent = `${laneProgress}%`;
+      el.hudLaneBar.style.width = `${laneProgress}%`;
+      el.hudHeading.textContent = `${headingDeg}°`;
+      el.hudSpeed.textContent = `${speedKnots} kn`;
+
+      const { TITLE, PLAYING, PAUSED } = this.cfg.GAME_STATES;
+      el.hudPauseBtn.disabled = this.state === TITLE;
+      el.hudPauseBtn.textContent = this.state === PAUSED ? 'Resume' : 'Pause';
+
+      if (this.state === TITLE) {
+        el.hudInstructions.textContent =
+          'Press Play to enter the sunken galleon. W/S Trim · A/D Steer · G Shift Gravity.';
+      } else if (this.state === PAUSED) {
+        el.hudInstructions.textContent =
+          'Voyage paused — click Resume, Restart, or press P / Esc to continue.';
+      } else if (alignment.statusClass === 'aligned') {
+        el.hudInstructions.textContent =
+          `Sextant ALIGNED with ${level.waypoint.label} — hold steady inside the Safe Sea-Lane!`;
+      } else {
+        el.hudInstructions.textContent =
+          `Steer toward ${level.waypoint.label} along the Safe Sea-Lane. Press G to shift gravity.`;
+      }
+    }
+
+    _formatTime(totalSeconds) {
+      if (totalSeconds <= 0) return '00:00';
+      const whole = Math.max(0, Math.ceil(totalSeconds - 1e-6));
+      const mins = Math.floor(whole / 60)
+        .toString()
+        .padStart(2, '0');
+      const secs = (whole % 60).toString().padStart(2, '0');
+      return `${mins}:${secs}`;
     }
   }
 

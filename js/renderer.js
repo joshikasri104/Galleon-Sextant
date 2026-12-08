@@ -88,11 +88,19 @@
       this._drawWoodenCabinInterior(scene.elapsedTime);
       this._drawNauticalProps(scene.elapsedTime);
       this._drawPlayAreaFrame();
+      this._drawSafeSeaLane(scene.startPos, scene.waypoint);
       this._drawUnderwaterParticles(scene.windAngle);
       this._drawWaypoint(scene.waypoint, scene.galleon);
       this._drawWake(scene.galleon.wake);
       this._drawGalleon(scene.galleon);
-      this._drawCompassRose(w - 146, h - 134, 38, scene.galleon.heading, scene.windAngle);
+      this._drawCompassRose(
+        w - 146,
+        h - 134,
+        38,
+        scene.galleon.heading,
+        scene.windAngle,
+        scene.gravityAngle
+      );
     }
 
     _createWindParticles() {
@@ -518,6 +526,30 @@
       ctx.restore();
     }
 
+    _drawSafeSeaLane(startPos, waypoint) {
+      if (!startPos || !waypoint) return;
+      const { ctx } = this;
+      const laneWidth = this.cfg.SEXTANT_THRESHOLDS.LANE_HALF_WIDTH * 1.1;
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(82, 183, 136, 0.12)';
+      ctx.lineWidth = laneWidth;
+      ctx.beginPath();
+      ctx.moveTo(startPos.x, startPos.y);
+      ctx.lineTo(waypoint.x, waypoint.y);
+      ctx.stroke();
+
+      ctx.setLineDash([10, 10]);
+      ctx.strokeStyle = 'rgba(125, 232, 178, 0.32)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(startPos.x, startPos.y);
+      ctx.lineTo(waypoint.x, waypoint.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     _drawPlayAreaFrame() {
       const { ctx } = this;
       const { LEFT, TOP, RIGHT, BOTTOM } = this.cfg.PLAY_AREA;
@@ -541,6 +573,30 @@
         ctx.moveTo(LEFT, y);
         ctx.lineTo(RIGHT, y);
       }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    _drawSafeSeaLane(startPos, waypoint) {
+      if (!startPos || !waypoint) return;
+      const { ctx } = this;
+      const laneWidth = this.cfg.SEXTANT_THRESHOLDS.LANE_HALF_WIDTH * 1.1;
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(82, 183, 136, 0.12)';
+      ctx.lineWidth = laneWidth;
+      ctx.beginPath();
+      ctx.moveTo(startPos.x, startPos.y);
+      ctx.lineTo(waypoint.x, waypoint.y);
+      ctx.stroke();
+
+      ctx.setLineDash([10, 10]);
+      ctx.strokeStyle = 'rgba(125, 232, 178, 0.32)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(startPos.x, startPos.y);
+      ctx.lineTo(waypoint.x, waypoint.y);
       ctx.stroke();
       ctx.restore();
     }
@@ -682,7 +738,7 @@
       ctx.restore();
     }
 
-    _drawCompassRose(cx, cy, radius, heading, windAngle) {
+    _drawCompassRose(cx, cy, radius, heading, windAngle, gravityAngle = Math.PI / 2) {
       const { ctx } = this;
       ctx.save();
       ctx.translate(cx, cy);
@@ -703,6 +759,17 @@
       ctx.fillText('S', 0, radius - 9);
       ctx.fillText('E', radius - 9, 0);
       ctx.fillText('W', -radius + 9, 0);
+
+      // Gravity vector indicator
+      ctx.save();
+      ctx.rotate(gravityAngle);
+      ctx.strokeStyle = 'rgba(125, 232, 178, 0.8)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(radius * 0.45, 0);
+      ctx.stroke();
+      ctx.restore();
 
       // Ocean current vector
       ctx.save();

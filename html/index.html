@@ -15,7 +15,7 @@
 </head>
 <body>
   <main id="app-shell">
-    <header id="hud-bar" aria-label="Ship telemetry">
+    <header id="hud-bar" aria-label="Game status HUD">
       <div class="hud-brand">
         <span class="hud-code">G0879</span>
         <h1 class="hud-title">GALLEON SEXTANT</h1>
@@ -26,28 +26,26 @@
           <span id="hud-level" class="metric-value">1 · Stern Gallery</span>
         </div>
         <div class="hud-metric">
-          <span class="metric-label">Heading</span>
-          <span id="hud-heading" class="metric-value">000°</span>
+          <span class="metric-label">Actions</span>
+          <span id="hud-actions" class="metric-value">0</span>
         </div>
         <div class="hud-metric">
-          <span class="metric-label">Speed</span>
-          <span id="hud-speed" class="metric-value">0.0 kn</span>
+          <span class="metric-label">Gravity</span>
+          <span id="hud-gravity" class="metric-value">↓ Down</span>
         </div>
         <div class="hud-metric">
-          <span class="metric-label">Current</span>
-          <span id="hud-wind" class="metric-value">135° · 12 kn</span>
+          <span class="metric-label">Sextant</span>
+          <span id="hud-sextant" class="metric-value status-badge">READY</span>
         </div>
         <div class="hud-metric">
-          <span class="metric-label">Depth</span>
-          <span id="hud-depth" class="metric-value">42 m</span>
+          <span class="metric-label">Time</span>
+          <span id="hud-timer" class="metric-value">01:30</span>
         </div>
-        <div class="hud-metric">
-          <span class="metric-label">State</span>
-          <span id="hud-state" class="metric-value">TITLE</span>
+        <div class="hud-controls">
+          <button id="hud-pause-btn" type="button" class="hud-btn" disabled>Pause</button>
+          <button id="hud-restart-btn" type="button" class="hud-btn">Restart</button>
+          <button id="hud-sound-btn" type="button" class="hud-btn" aria-pressed="true">Sound: ON</button>
         </div>
-        <button id="hud-sound-btn" type="button" class="hud-sound-btn" aria-pressed="true">
-          Sound: ON
-        </button>
       </div>
     </header>
 
@@ -67,7 +65,7 @@
 
           <div class="instructions-banner">
             <span class="banner-label">Game Instructions:</span>
-            <span>Choose an unlocked deck chamber, steer clear of the timber bulkheads, and line up your bow with the golden sextant sighting marker.</span>
+            <span>Choose an unlocked deck chamber, shift gravity to counter deep currents, stay within the safe sea-lane, and align your bow with the golden sextant sighting marker before time expires.</span>
           </div>
 
           <div class="menu-actions">
@@ -105,23 +103,23 @@
           <p class="overlay-kicker">Navigator's Manual</p>
           <h2 class="section-heading">How to Play</h2>
           <p class="overlay-subtitle">
-            Master underwater helm inertia and ocean currents inside the sunken galleon.
+            Master underwater helm inertia, gravity shifts, and safe sea-lanes inside the sunken galleon.
           </p>
 
           <div class="info-columns">
             <div class="info-box">
               <h3>Objective</h3>
               <p>
-                Pilot your vessel across the submerged timber deck toward the golden Sextant Sighting beacon while riding deep-sea currents and avoiding the cabin bulkheads.
+                Pilot your vessel along the illuminated Safe Sea-Lane toward the golden Sextant Sighting beacon before the chamber timer runs out.
               </p>
             </div>
             <div class="info-box">
               <h3>Game Instructions</h3>
               <ol class="instruction-steps">
                 <li>Press <strong>Play</strong> or choose a chamber in <strong>Level Select</strong>.</li>
-                <li>Increase sail trim to build forward thrust through the water.</li>
-                <li>Use helm steering to align your heading with the dashed sextant line.</li>
-                <li>Watch HUD telemetry for heading, knots, current angle, and depth.</li>
+                <li>Trim sails (<kbd>W</kbd>/<kbd>S</kbd>) and steer (<kbd>A</kbd>/<kbd>D</kbd>) along the lane.</li>
+                <li>Press <kbd>G</kbd> to shift gravity direction against currents.</li>
+                <li>Align your bow to turn HUD Sextant status to <strong>ALIGNED</strong>.</li>
               </ol>
             </div>
           </div>
@@ -142,6 +140,7 @@
             <li><span><kbd>W</kbd> / <kbd>↑</kbd></span><span>Unfurl sails (accelerate)</span></li>
             <li><span><kbd>S</kbd> / <kbd>↓</kbd></span><span>Reef sails (slow down)</span></li>
             <li><span><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd></span><span>Steer helm port &amp; starboard</span></li>
+            <li><span><kbd>G</kbd></span><span>Shift gravity direction</span></li>
             <li><span><kbd>P</kbd> or <kbd>Esc</kbd></span><span>Pause / Resume game</span></li>
             <li><span><kbd>M</kbd></span><span>Toggle Sound ON / OFF</span></li>
           </ul>
@@ -155,18 +154,43 @@
         <section id="view-paused" class="menu-card menu-view" aria-label="Pause Menu" hidden>
           <p class="overlay-kicker">Voyage Suspended</p>
           <h2 class="section-heading">Game Paused</h2>
-          <p class="overlay-subtitle">Press Resume or <kbd>P</kbd> / <kbd>Esc</kbd> to return to the helm.</p>
+          <p class="overlay-subtitle">Press Resume, Restart, or <kbd>P</kbd> / <kbd>Esc</kbd> to return to the helm.</p>
 
           <div class="menu-actions">
             <button id="resume-btn" type="button" class="primary-btn">Resume Voyage</button>
             <div class="menu-secondary-grid">
+              <button id="pause-restart-btn" type="button" class="secondary-btn">Restart</button>
               <button id="pause-sound-btn" type="button" class="secondary-btn" aria-pressed="true">Sound: ON</button>
-              <button id="main-menu-btn" type="button" class="secondary-btn">Main Menu</button>
+              <button id="main-menu-btn" type="button" class="secondary-btn span-2">Main Menu</button>
             </div>
           </div>
         </section>
       </div>
     </section>
+
+    <footer id="hud-footer" aria-label="Safe sea-lane and instructions">
+      <div class="lane-group">
+        <div class="lane-header">
+          <span class="metric-label">Safe Sea-Lane Progress</span>
+          <span id="hud-lane-progress" class="metric-value">0%</span>
+        </div>
+        <div class="lane-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="hud-lane-bar" class="lane-fill"></div>
+        </div>
+      </div>
+
+      <div class="instructions-strip">
+        <span class="metric-label">Instructions</span>
+        <span id="hud-instructions" class="instructions-text">
+          Press Play to enter the sunken galleon. W/S Trim · A/D Steer · G Shift Gravity.
+        </span>
+      </div>
+
+      <div class="telemetry-mini">
+        <span class="metric-label">Heading · Speed</span>
+        <span class="metric-value"><span id="hud-heading">000°</span> · <span id="hud-speed">0.0 kn</span></span>
+      </div>
+    </footer>
   </main>
 </body>
 </html>

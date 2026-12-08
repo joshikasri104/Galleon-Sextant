@@ -29,15 +29,22 @@
       gotoControlsBtn: document.getElementById('goto-controls-btn'),
       controlsBackBtn: document.getElementById('controls-back-btn'),
       resumeBtn: document.getElementById('resume-btn'),
+      pauseRestartBtn: document.getElementById('pause-restart-btn'),
       pauseSoundBtn: document.getElementById('pause-sound-btn'),
       mainMenuBtn: document.getElementById('main-menu-btn'),
+      hudPauseBtn: document.getElementById('hud-pause-btn'),
+      hudRestartBtn: document.getElementById('hud-restart-btn'),
       hudSoundBtn: document.getElementById('hud-sound-btn'),
       hudLevel: document.getElementById('hud-level'),
+      hudActions: document.getElementById('hud-actions'),
+      hudGravity: document.getElementById('hud-gravity'),
+      hudSextant: document.getElementById('hud-sextant'),
+      hudTimer: document.getElementById('hud-timer'),
+      hudLaneProgress: document.getElementById('hud-lane-progress'),
+      hudLaneBar: document.getElementById('hud-lane-bar'),
+      hudInstructions: document.getElementById('hud-instructions'),
       hudHeading: document.getElementById('hud-heading'),
-      hudSpeed: document.getElementById('hud-speed'),
-      hudWind: document.getElementById('hud-wind'),
-      hudDepth: document.getElementById('hud-depth'),
-      hudState: document.getElementById('hud-state')
+      hudSpeed: document.getElementById('hud-speed')
     };
 
     const missingElement = Object.entries(elements).find(([, el]) => !el);

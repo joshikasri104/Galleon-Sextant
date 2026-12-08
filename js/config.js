@@ -35,8 +35,11 @@
         name: 'Stern Gallery',
         subtitle: 'Calibrate your brass sextant beneath the sunlit stern windows.',
         depthMeters: 42,
+        timeLimitSec: 90,
+        initialGravity: 'DOWN',
         currentAngleRad: Math.PI / 4,
         currentKnots: 12,
+        startPos: Object.freeze({ x: 240, y: 500 }),
         waypoint: Object.freeze({ x: 940, y: 210, label: 'Polaris Sighting' }),
         unlockedByDefault: true
       }),
@@ -45,8 +48,11 @@
         name: 'Chartroom Reef',
         subtitle: 'Navigate stronger cross-currents around the sunken chart table.',
         depthMeters: 56,
+        timeLimitSec: 105,
+        initialGravity: 'DOWN',
         currentAngleRad: (Math.PI * 3) / 4,
         currentKnots: 16,
+        startPos: Object.freeze({ x: 960, y: 500 }),
         waypoint: Object.freeze({ x: 260, y: 195, label: 'Vega Alignment' }),
         unlockedByDefault: true
       }),
@@ -55,8 +61,11 @@
         name: 'Powder Magazine',
         subtitle: 'Thread narrow timber bulkheads through deep abyssal surge.',
         depthMeters: 74,
+        timeLimitSec: 120,
+        initialGravity: 'RIGHT',
         currentAngleRad: -Math.PI / 6,
         currentKnots: 20,
+        startPos: Object.freeze({ x: 220, y: 220 }),
         waypoint: Object.freeze({ x: 980, y: 500, label: 'Sirius Bearing' }),
         unlockedByDefault: false
       }),
@@ -65,23 +74,38 @@
         name: 'Abyssal Hold',
         subtitle: 'Recover the lost astrolabe in the deepest hull chamber.',
         depthMeters: 98,
+        timeLimitSec: 135,
+        initialGravity: 'UP',
         currentAngleRad: -Math.PI / 2,
         currentKnots: 24,
+        startPos: Object.freeze({ x: 640, y: 520 }),
         waypoint: Object.freeze({ x: 640, y: 155, label: 'Zenith Lock' }),
         unlockedByDefault: false
       })
     ]),
     SHIP: Object.freeze({
-      START_X: 640,
-      START_Y: 380,
-      START_HEADING_RAD: -Math.PI / 2,
+      START_X: 240,
+      START_Y: 500,
+      START_HEADING_RAD: -Math.PI / 4,
       TURN_RATE_RAD: 2.0,
       SAIL_ADJUST_RATE: 0.9,
       MAX_SPEED: 195,
       DRAG: 1.6,
+      GRAVITY_DRIFT: 24,
       KNOTS_PER_PX: 0.065,
       WAKE_INTERVAL: 0.07,
       MAX_WAKE_POINTS: 28
+    }),
+    GRAVITY_DIRECTIONS: Object.freeze([
+      Object.freeze({ id: 'DOWN', label: '↓ Down', angleRad: Math.PI / 2 }),
+      Object.freeze({ id: 'RIGHT', label: '→ Right', angleRad: 0 }),
+      Object.freeze({ id: 'UP', label: '↑ Up', angleRad: -Math.PI / 2 }),
+      Object.freeze({ id: 'LEFT', label: '← Left', angleRad: Math.PI })
+    ]),
+    SEXTANT_THRESHOLDS: Object.freeze({
+      ALIGNED_DEG: 12,
+      CLOSE_DEG: 35,
+      LANE_HALF_WIDTH: 95
     }),
     WIND: Object.freeze({
       ANGLE_RAD: Math.PI / 4,

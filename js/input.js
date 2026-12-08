@@ -11,6 +11,8 @@
       this.keysDown = new Set();
       this._pauseListeners = [];
       this._soundListeners = [];
+      this._gravityListeners = [];
+      this._actionListeners = [];
       this._onKeyDown = this._handleKeyDown.bind(this);
       this._onKeyUp = this._handleKeyUp.bind(this);
       this._onBlur = this._handleBlur.bind(this);
@@ -36,6 +38,22 @@
      */
     onSoundToggle(callback) {
       this._soundListeners.push(callback);
+    }
+
+    /**
+     * Registers a callback triggered when the user shifts gravity direction (KeyG).
+     * @param {Function} callback
+     */
+    onGravityShift(callback) {
+      this._gravityListeners.push(callback);
+    }
+
+    /**
+     * Registers a callback triggered on discrete gameplay control actions.
+     * @param {Function} callback
+     */
+    onAction(callback) {
+      this._actionListeners.push(callback);
     }
 
     /**
@@ -102,6 +120,29 @@
       if (!event.repeat && event.code === 'KeyM') {
         for (const listener of this._soundListeners) {
           listener();
+        }
+      }
+
+      if (!event.repeat && event.code === 'KeyG') {
+        for (const listener of this._gravityListeners) {
+          listener();
+        }
+      }
+
+      const actionKeys = [
+        'KeyW',
+        'KeyA',
+        'KeyS',
+        'KeyD',
+        'ArrowUp',
+        'ArrowDown',
+        'ArrowLeft',
+        'ArrowRight',
+        'KeyG'
+      ];
+      if (!event.repeat && actionKeys.includes(event.code)) {
+        for (const listener of this._actionListeners) {
+          listener(event.code);
         }
       }
 

@@ -14,12 +14,14 @@
     }
 
     /**
-     * Resets the vessel to the center of the main cabin play area.
+     * Resets the vessel to the specified starting coordinates or default cabin anchor.
+     * @param {{ x: number, y: number }} [startPos]
+     * @param {number} [startHeading]
      */
-    reset() {
-      this.x = this.cfg.START_X;
-      this.y = this.cfg.START_Y;
-      this.heading = this.cfg.START_HEADING_RAD;
+    reset(startPos, startHeading) {
+      this.x = startPos ? startPos.x : this.cfg.START_X;
+      this.y = startPos ? startPos.y : this.cfg.START_Y;
+      this.heading = typeof startHeading === 'number' ? startHeading : this.cfg.START_HEADING_RAD;
       this.sailTrim = 0.35;
       this.speed = 0;
       this.vx = 0;
@@ -29,25 +31,29 @@
     }
 
     /**
-     * Advances helm steering, sail/propulsion trim, cabin boundary clamping, and wake bubbles.
+     * Advances helm steering, sail propulsion, gravity drift, boundary clamping, and wake bubbles.
      * @param {number} dt
      * @param {{ steer: number, sail: number }} controls
      * @param {number} currentAngle
+     * @param {number} gravityAngle
      */
-    update(dt, controls, currentAngle) {
+    update(dt, controls, currentAngle, gravityAngle = Math.PI / 2) {
       this.sailTrim = Math.max(0, Math.min(1, this.sailTrim + controls.sail * this.cfg.SAIL_ADJUST_RATE * dt));
 
       const turnFactor = 0.45 + 0.55 * (this.speed / this.cfg.MAX_SPEED);
       this.heading += controls.steer * this.cfg.TURN_RATE_RAD * turnFactor * dt;
 
-      // Underwater current alignment gives a subtle drift boost.
+      // Underwater current alignment gives a subtle boost.
       const currentAlignment = Math.cos(this.heading - currentAngle);
       const currentMultiplier = 0.8 + 0.25 * (currentAlignment + 1) * 0.5;
       const targetSpeed = this.sailTrim * this.cfg.MAX_SPEED * currentMultiplier;
 
       this.speed += (targetSpeed - this.speed) * Math.min(1, this.cfg.DRAG * dt);
-      this.vx = Math.cos(this.heading) * this.speed;
-      this.vy = Math.sin(this.heading) * this.speed;
+      const gravDriftX = Math.cos(gravityAngle) * this.cfg.GRAVITY_DRIFT;
+      const gravDriftY = Math.sin(gravityAngle) * this.cfg.GRAVITY_DRIFT;
+
+      this.vx = Math.cos(this.heading) * this.speed + gravDriftX;
+      this.vy = Math.sin(this.heading) * this.speed + gravDriftY;
 
       this.x += this.vx * dt;
       this.y += this.vy * dt;
@@ -69,6 +75,19 @@
      */
     getSpeedKnots() {
       return this.speed * this.cfg.KNOTS_PER_PX;
+    }
+
+    /**
+     * Computes absolute angular error (degrees) between vessel heading and target waypoint.
+     * @param {{ x: number, y: number }} target
+     * @returns {number}
+     */
+    getBearingDeltaDegrees(target) {
+      const targetAngle = Math.atan2(target.y - this.y, target.x - this.x);
+      let diff = targetAngle - this.heading;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      return Math.abs((diff * 180) / Math.PI);
     }
 
     _clampToPlayArea() {
@@ -118,7 +137,7 @@
   }
 
   /**
-   * Celestial sextant waypoint positioned over the sunken chart table area.
+   * Celestial sextant waypoint positioned inside the sunken galleon chamber.
    */
   class CelestialWaypoint {
     constructor(x, y, label) {
