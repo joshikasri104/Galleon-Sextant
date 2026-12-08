@@ -115,8 +115,8 @@
       }),
       Object.freeze({
         id: 3,
-        name: 'Powder Magazine',
-        subtitle: 'Thread narrow timber bulkheads through deep abyssal surge.',
+        name: 'Gravity Vault',
+        subtitle: 'Master 5th-action gravity shifts, rolling cannon ballast, and complex shoals.',
         depthMeters: 74,
         timeLimitSec: 120,
         cannonDifficulty: 1.25,
@@ -146,9 +146,9 @@
             { x: 780, y: 576, w: 64, h: 44, variant: 'ballast' }
           ]),
           movingShoals: Object.freeze([
-            { x: 440, y: 390, w: 114, h: 52, speed: 108, minX: 290, maxX: 860, pattern: 'horizontal', variant: 'fish' },
+            { x: 610, y: 360, w: 104, h: 50, speed: 108, ampX: 160, ampY: 85, pattern: 'orbit', variant: 'fish' },
             { x: 585, y: 220, w: 84, h: 68, speed: 118, minY: 165, maxY: 495, pattern: 'vertical', variant: 'eel' },
-            { x: 720, y: 350, w: 96, h: 52, speed: 92, ampX: 110, ampY: 65, pattern: 'oscillate', variant: 'silt' }
+            { x: 720, y: 350, w: 96, h: 52, speed: 96, ampX: 110, ampY: 65, pattern: 'oscillate', variant: 'silt' }
           ])
         }),
         unlockedByDefault: false

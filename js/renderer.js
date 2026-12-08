@@ -130,6 +130,8 @@
       }
       if (scene.tutorialStep) {
         GS.Sprites.drawTutorialBanner(ctx, scene.tutorialStep, w);
+      } else if (scene.gravityWarning) {
+        GS.Sprites.drawGravityWarning(ctx, scene.gravityWarning, w, scene.elapsedTime);
       }
       if (scene.feedbackRipple) {
         GS.Sprites.drawFeedbackRipple(ctx, scene.feedbackRipple);
@@ -140,7 +142,8 @@
         38,
         scene.galleon.heading,
         scene.windAngle,
-        scene.gravityAngle
+        scene.gravityAngle,
+        scene.gravityWarning ? scene.gravityWarning.angleRad : null
       );
     }
 
@@ -842,7 +845,7 @@
       ctx.restore();
     }
 
-    _drawCompassRose(cx, cy, radius, heading, windAngle, gravityAngle = Math.PI / 2) {
+    _drawCompassRose(cx, cy, radius, heading, windAngle, gravityAngle = Math.PI / 2, nextGravityAngle = null) {
       const { ctx } = this;
       ctx.save();
       ctx.translate(cx, cy);
@@ -863,6 +866,20 @@
       ctx.fillText('S', 0, radius - 9);
       ctx.fillText('E', radius - 9, 0);
       ctx.fillText('W', -radius + 9, 0);
+
+      // Upcoming gravity preview vector when 1 action remains before shift
+      if (typeof nextGravityAngle === 'number') {
+        ctx.save();
+        ctx.rotate(nextGravityAngle);
+        ctx.setLineDash([3, 3]);
+        ctx.strokeStyle = 'rgba(244, 200, 104, 0.85)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(radius * 0.56, 0);
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // Gravity vector indicator
       ctx.save();

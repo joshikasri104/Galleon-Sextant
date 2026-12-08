@@ -864,6 +864,41 @@
       ctx.font = '500 11px "Segoe UI", sans-serif';
       ctx.fillText(tutorialStep.text, worldWidth * 0.5, y + 34);
       ctx.restore();
+    },
+
+    /**
+     * Draws an amber pre-shift warning pill in the upper ceiling zone when 1 action remains.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {{ label: string }} nextGravity
+     * @param {number} worldWidth
+     * @param {number} elapsedTime
+     */
+    drawGravityWarning(ctx, nextGravity, worldWidth, elapsedTime) {
+      if (!nextGravity) return;
+      const pulse = 0.72 + Math.sin(elapsedTime * 7) * 0.28;
+      const w = 480;
+      const h = 32;
+      const x = (worldWidth - w) * 0.5;
+      const y = 24;
+
+      ctx.save();
+      ctx.globalAlpha = pulse;
+      ctx.fillStyle = 'rgba(42, 24, 8, 0.92)';
+      ctx.strokeStyle = '#f4c868';
+      ctx.lineWidth = 1.8;
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeRect(x, y, w, h);
+
+      ctx.fillStyle = '#f4c868';
+      ctx.font = '700 11.5px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(
+        `GRAVITY SHIFT WARNING · NEXT: ${nextGravity.label.toUpperCase()} (1 ACTION LEFT)`,
+        worldWidth * 0.5,
+        y + h * 0.5
+      );
+      ctx.restore();
     }
   };
 

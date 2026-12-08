@@ -223,6 +223,16 @@
         return;
       }
 
+      if (this.pattern === 'orbit') {
+        const angularRate = this.speed / Math.max(40, this.ampX);
+        const prevX = this.x;
+        this.phase += angularRate * dt;
+        this.x = this.anchorX + Math.cos(this.phase) * this.ampX;
+        this.y = this.anchorY + Math.sin(this.phase) * this.ampY;
+        this.dir = this.x >= prevX ? 1 : -1;
+        return;
+      }
+
       if (this.pattern === 'oscillate') {
         const angularRate = this.speed / Math.max(40, this.ampX);
         const prevX = this.x;

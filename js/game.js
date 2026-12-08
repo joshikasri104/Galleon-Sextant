@@ -100,6 +100,26 @@
       return this.cfg.GRAVITY_DIRECTIONS[this.gravityIndex] || this.cfg.GRAVITY_DIRECTIONS[0];
     }
 
+    /**
+     * Returns the upcoming gravity direction after the next 90° clockwise shift.
+     * @returns {{ id: string, label: string, angleRad: number }}
+     */
+    getNextGravityState() {
+      const nextIdx = (this.gravityIndex + 1) % this.cfg.GRAVITY_DIRECTIONS.length;
+      return this.cfg.GRAVITY_DIRECTIONS[nextIdx];
+    }
+
+    /**
+     * True when 1 valid action remains before the 5th-action gravity shift.
+     * @returns {boolean}
+     */
+    isGravityWarningActive() {
+      return (
+        this.state === this.cfg.GAME_STATES.PLAYING &&
+        this.actionCount === this.cfg.GRAVITY_ACTIONS_PER_SHIFT - 1
+      );
+    }
+
     isLevelUnlocked(levelId) {
       return this.unlockedLevels.has(levelId);
     }
@@ -177,6 +197,14 @@
         this.actionCount = 0;
         this.shiftGravityClockwise();
         return true;
+      }
+
+      if (this.actionCount === this.cfg.GRAVITY_ACTIONS_PER_SHIFT - 1) {
+        const nextGrav = this.getNextGravityState();
+        this._setFeedback(
+          `GRAVITY WARNING: 1 valid action before 90° shift to ${nextGrav.label}!`,
+          'warn'
+        );
       }
       return false;
     }
@@ -1305,6 +1333,7 @@
         routeAnalysis: this.routeAnalysis,
         routeCharted: this.routeCharted,
         tutorialStep: this.state === this.cfg.GAME_STATES.PLAYING ? this.getTutorialStep() : null,
+        gravityWarning: this.isGravityWarningActive() ? this.getNextGravityState() : null,
         selectedObject: this.selectedObject,
         hoveredObject: this.hoveredObject,
         feedbackRipple: this.feedback.ripple,
@@ -1377,11 +1406,16 @@
       el.hudLevel.textContent = `${level.id} · ${level.name}`;
       el.hudActions.textContent = `${this.actionCount} / ${this.cfg.GRAVITY_ACTIONS_PER_SHIFT}`;
       el.hudGravity.textContent = gravity.label;
+      const gravImminent = this.isGravityWarningActive();
       if (el.hudGravity.classList) {
         el.hudGravity.classList.toggle(
           'gravity-shifting',
           Boolean(this.gravityTransition && this.gravityTransition.active)
         );
+        el.hudGravity.classList.toggle('gravity-imminent', gravImminent);
+      }
+      if (el.hudActions.classList) {
+        el.hudActions.classList.toggle('gravity-imminent', gravImminent);
       }
       el.hudSextant.textContent = alignment.label;
       el.hudSextant.className = `metric-value status-badge ${alignment.statusClass}`;
@@ -1421,6 +1455,10 @@
       } else if (this.movableBallasts.some((b) => b.isWarning && Math.hypot(this.galleon.x - (b.x + b.w * 0.5), this.galleon.y - (b.y + b.h * 0.5)) <= this.cfg.BALLAST_PHYSICS.WARNING_RADIUS)) {
         el.hudInstructions.textContent =
           'WARNING: Shifting cannon ballast nearby — steer clear of dashed trajectory arrows!';
+      } else if (this.isGravityWarningActive()) {
+        const nextGrav = this.getNextGravityState();
+        el.hudInstructions.textContent =
+          `GRAVITY WARNING (4/5): Next valid action shifts gravity 90° clockwise to ${nextGrav.label}!`;
       } else if (this.routeAnalysis && this.routeAnalysis.dangerNear) {
         el.hudInstructions.textContent =
           'DANGER: Moving shoal nearby! Steer into emerald safe-route segments.';

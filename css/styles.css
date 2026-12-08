@@ -136,6 +136,12 @@ body {
   text-shadow: 0 0 10px rgba(125, 232, 178, 0.55);
 }
 
+#hud-gravity.gravity-imminent,
+#hud-actions.gravity-imminent {
+  color: var(--status-warn);
+  text-shadow: 0 0 8px rgba(244, 200, 104, 0.45);
+}
+
 .hud-controls {
   display: flex;
   align-items: center;
