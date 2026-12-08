@@ -1,0 +1,436 @@
+(function (global) {
+  'use strict';
+
+  const GS = (global.GalleonSextant = global.GalleonSextant || {});
+
+  /**
+   * Reusable 2D HTML5 Canvas sprite drawing helpers for the sunken galleon environment.
+   * All sprites use consistent dark-ink outlines, brass accents, and clear geometric bounds.
+   */
+  const Sprites = {
+    /**
+     * Draws the wooden ship deck floorboards with plank seams, brass nails, and moss accents.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {{ x: number, y: number, w: number, h: number }} bounds
+     * @param {Object} colors
+     */
+    drawWoodenDeck(ctx, bounds, colors) {
+      const { x, y, w, h } = bounds;
+      ctx.save();
+
+      const grad = ctx.createLinearGradient(x, y, x, y + h);
+      grad.addColorStop(0, colors.WOOD_PLANK);
+      grad.addColorStop(1, colors.WOOD_DARK);
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, y, w, h);
+
+      // Top deck bevel highlight
+      ctx.strokeStyle = colors.WOOD_HIGHLIGHT;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(x, y + 1);
+      ctx.lineTo(x + w, y + 1);
+      ctx.stroke();
+
+      // Horizontal plank seams + staggered vertical butt joints with brass nails
+      ctx.strokeStyle = colors.WOOD_DARK;
+      ctx.lineWidth = 1.8;
+      const rowH = 22;
+      for (let py = y + rowH; py < y + h; py += rowH) {
+        ctx.beginPath();
+        ctx.moveTo(x, py);
+        ctx.lineTo(x + w, py);
+        ctx.stroke();
+      }
+
+      const plankW = 110;
+      for (let row = 0; row * rowH < h; row += 1) {
+        const py = y + row * rowH;
+        const offset = (row % 2) * (plankW * 0.5);
+        for (let px = x + offset + plankW; px < x + w; px += plankW) {
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.lineTo(px, Math.min(y + h, py + rowH));
+          ctx.stroke();
+
+          ctx.fillStyle = colors.HULL_STROKE;
+          ctx.beginPath();
+          ctx.arc(px - 6, py + rowH * 0.5, 1.5, 0, Math.PI * 2);
+          ctx.arc(px + 6, py + rowH * 0.5, 1.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
+    },
+
+    /**
+     * Draws a broken ship timber structure (splintered beam, hull breach rib, or shattered bulkhead).
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {{ x: number, y: number, w: number, h: number, variant?: string }} item
+     * @param {Object} colors
+     */
+    drawBrokenStructure(ctx, item, colors) {
+      const { x, y, w, h, variant = 'beam' } = item;
+      ctx.save();
+
+      ctx.fillStyle = colors.WOOD_MID;
+      ctx.strokeStyle = '#180d07';
+      ctx.lineWidth = 2;
+
+      if (variant === 'rib') {
+        // Curved shattered hull rib with splintered top
+        ctx.beginPath();
+        ctx.moveTo(x, y + h);
+        ctx.lineTo(x + w * 0.22, y + h * 0.35);
+        ctx.lineTo(x + w * 0.42, y);
+        ctx.lineTo(x + w * 0.58, y + h * 0.22);
+        ctx.lineTo(x + w * 0.78, y + h * 0.08);
+        ctx.lineTo(x + w, y + h);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        // Jagged broken deck beam / plank cluster
+        ctx.beginPath();
+        ctx.moveTo(x, y + 6);
+        ctx.lineTo(x + w * 0.82, y);
+        ctx.lineTo(x + w, y + h * 0.32);
+        ctx.lineTo(x + w * 0.72, y + h * 0.55);
+        ctx.lineTo(x + w * 0.94, y + h);
+        ctx.lineTo(x + 4, y + h - 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Exposed wood grain + brass bracket
+      ctx.strokeStyle = colors.WOOD_HIGHLIGHT;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(x + 8, y + h * 0.48);
+      ctx.lineTo(x + w * 0.68, y + h * 0.45);
+      ctx.stroke();
+
+      ctx.fillStyle = colors.MOSS_GREEN;
+      ctx.beginPath();
+      ctx.ellipse(x + w * 0.35, y + h - 4, Math.min(22, w * 0.25), 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    },
+
+    /**
+     * Draws nautical rigging: ratlines, pulley deadeye blocks, and gently swaying hemp ropes.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {{ x: number, y: number, height: number, width?: number, kind?: string }} rig
+     * @param {number} elapsedTime
+     * @param {Object} colors
+     */
+    drawNauticalRigging(ctx, rig, elapsedTime, colors) {
+      const { x, y, height, width = 34, kind = 'ratline' } = rig;
+      const sway = Math.sin(elapsedTime * 1.25 + x * 0.02) * 8;
+      ctx.save();
+
+      if (kind === 'ratline') {
+        // Twin vertical shrouds with horizontal rope rungs
+        ctx.strokeStyle = '#735b3d';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.quadraticCurveTo(x + sway * 0.5, y + height * 0.5, x + sway, y + height);
+        ctx.moveTo(x + width, y);
+        ctx.quadraticCurveTo(x + width + sway * 0.5, y + height * 0.5, x + width + sway, y + height);
+        ctx.stroke();
+
+        ctx.lineWidth = 1.5;
+        const rungs = Math.max(3, Math.floor(height / 24));
+        for (let i = 1; i < rungs; i += 1) {
+          const t = i / rungs;
+          const rx = x + sway * t * t;
+          const ry = y + height * t;
+          ctx.beginPath();
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx + width, ry);
+          ctx.stroke();
+        }
+      } else {
+        // Hanging tackle rope with wooden pulley block
+        const endX = x + sway * 1.2;
+        const endY = y + height;
+        ctx.strokeStyle = '#7a6142';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.quadraticCurveTo(x + sway * 0.6, y + height * 0.55, endX, endY);
+        ctx.stroke();
+
+        // Deadeye pulley block
+        ctx.fillStyle = colors.WOOD_HIGHLIGHT;
+        ctx.strokeStyle = colors.HULL_STROKE;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(endX, endY, 8, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    },
+
+    /**
+     * Draws a detailed brass sextant mechanism with graduated arc, index arm, and telescope.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {{ x: number, y: number, label?: string, pulsePhase?: number }} sextant
+     * @param {number} elapsedTime
+     * @param {Object} colors
+     */
+    drawSextantMechanism(ctx, sextant, elapsedTime, colors) {
+      const { x, y, label = 'Sextant', pulsePhase = elapsedTime * 2 } = sextant;
+      const pulse = 1 + Math.sin(pulsePhase) * 0.1;
+      const armSweep = Math.sin(elapsedTime * 0.9) * 0.22;
+
+      ctx.save();
+      ctx.translate(x, y);
+
+      // Subtle golden calibration ring
+      ctx.strokeStyle = 'rgba(230, 194, 110, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 26 * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Brass graduated arc (60-degree sector)
+      ctx.strokeStyle = colors.BEACON_GOLD;
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(0, -6, 20, Math.PI * 0.2, Math.PI * 0.8);
+      ctx.stroke();
+
+      // Frame struts from apex to arc
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -6);
+      ctx.lineTo(Math.cos(Math.PI * 0.2) * 20, -6 + Math.sin(Math.PI * 0.2) * 20);
+      ctx.moveTo(0, -6);
+      ctx.lineTo(Math.cos(Math.PI * 0.8) * 20, -6 + Math.sin(Math.PI * 0.8) * 20);
+      ctx.stroke();
+
+      // Pivoting index arm + sighting telescope
+      ctx.save();
+      ctx.translate(0, -6);
+      ctx.rotate(armSweep);
+      ctx.strokeStyle = '#ffe59c';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, 23);
+      ctx.stroke();
+
+      // Brass telescope barrel
+      ctx.fillStyle = colors.HULL_STROKE;
+      ctx.fillRect(-10, -3, 20, 4);
+      ctx.restore();
+
+      // Apex mirror hub
+      ctx.fillStyle = '#ffe59c';
+      ctx.beginPath();
+      ctx.arc(0, -6, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = colors.BEACON_GOLD;
+      ctx.font = '600 11px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, 0, -34);
+
+      ctx.restore();
+    },
+
+    /**
+     * Draws an angled brass-framed horizon mirror pedestal for optical alignment.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {{ x: number, y: number, w: number, h: number, angleRad?: number }} mirror
+     * @param {number} elapsedTime
+     * @param {Object} colors
+     */
+    drawHorizonMirror(ctx, mirror, elapsedTime, colors) {
+      const cx = mirror.x + mirror.w * 0.5;
+      const cy = mirror.y + mirror.h * 0.5;
+      const angle = typeof mirror.angleRad === 'number' ? mirror.angleRad : -0.45;
+      const glint = 0.55 + Math.sin(elapsedTime * 2.4 + cx * 0.01) * 0.25;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      // Timber mounting bracket / pedestal base
+      ctx.fillStyle = colors.WOOD_HIGHLIGHT;
+      ctx.strokeStyle = '#180d07';
+      ctx.lineWidth = 1.8;
+      ctx.fillRect(-10, 6, 20, 12);
+      ctx.strokeRect(-10, 6, 20, 12);
+
+      // Brass swivel mirror plate
+      ctx.rotate(angle);
+      ctx.fillStyle = `rgba(176, 236, 255, ${glint.toFixed(2)})`;
+      ctx.strokeStyle = colors.BEACON_GOLD;
+      ctx.lineWidth = 3;
+      ctx.fillRect(-18, -5, 36, 10);
+      ctx.strokeRect(-18, -5, 36, 10);
+
+      // Specular glass highlight line
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-13, -1.5);
+      ctx.lineTo(11, -1.5);
+      ctx.stroke();
+
+      ctx.restore();
+    },
+
+    /**
+     * Draws heavy iron cannon ballast objects (iron cannon barrel, cannonball stack, or ballast block).
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {{ x: number, y: number, w: number, h: number, variant?: string }} obj
+     * @param {Object} colors
+     */
+    drawCannonBallast(ctx, obj, colors) {
+      const { x, y, w, h, variant = 'cannon' } = obj;
+      ctx.save();
+
+      if (variant === 'balls') {
+        // Pyramid of iron cannonballs on a wooden pallet
+        ctx.fillStyle = colors.WOOD_MID;
+        ctx.strokeStyle = '#180d07';
+        ctx.lineWidth = 1.8;
+        ctx.fillRect(x, y + h - 8, w, 8);
+        ctx.strokeRect(x, y + h - 8, w, 8);
+
+        const r = Math.min(8, w / 6);
+        const coords = [
+          [x + w * 0.28, y + h - 8 - r],
+          [x + w * 0.5, y + h - 8 - r],
+          [x + w * 0.72, y + h - 8 - r],
+          [x + w * 0.39, y + h - 8 - r * 2.6],
+          [x + w * 0.61, y + h - 8 - r * 2.6],
+          [x + w * 0.5, y + h - 8 - r * 4.1]
+        ];
+        for (const [bx, by] of coords) {
+          ctx.fillStyle = '#3c4956';
+          ctx.strokeStyle = '#182129';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(bx, by, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      } else if (variant === 'ballast') {
+        // Lashed stone & iron ballast block
+        ctx.fillStyle = '#485662';
+        ctx.strokeStyle = '#1b242c';
+        ctx.lineWidth = 2;
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeRect(x, y, w, h);
+
+        ctx.strokeStyle = '#8b7352';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(x + w * 0.25, y);
+        ctx.lineTo(x + w * 0.25, y + h);
+        ctx.moveTo(x + w * 0.75, y);
+        ctx.lineTo(x + w * 0.75, y + h);
+        ctx.stroke();
+      } else {
+        // Sunken naval cannon on wooden carriage
+        ctx.fillStyle = colors.WOOD_MID;
+        ctx.strokeStyle = '#180d07';
+        ctx.lineWidth = 1.8;
+        ctx.fillRect(x + 8, y + h * 0.48, w - 16, h * 0.42);
+        ctx.strokeRect(x + 8, y + h * 0.48, w - 16, h * 0.42);
+
+        // Iron barrel
+        ctx.fillStyle = '#333f4a';
+        ctx.strokeStyle = '#13191f';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x + 4, y + h * 0.28);
+        ctx.lineTo(x + w - 2, y + h * 0.22);
+        ctx.lineTo(x + w - 2, y + h * 0.56);
+        ctx.lineTo(x + 4, y + h * 0.52);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Carriage wheels
+        ctx.fillStyle = colors.WOOD_DARK;
+        ctx.strokeStyle = colors.HULL_STROKE;
+        ctx.lineWidth = 1.6;
+        for (const wx of [x + 14, x + w - 14]) {
+          ctx.beginPath();
+          ctx.arc(wx, y + h - 5, 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+
+      ctx.restore();
+    },
+
+    /**
+     * Draws an animated moving fish/silt shoal within its bounding envelope.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {{ x: number, y: number, w: number, h: number, dir: number, phase: number }} shoal
+     * @param {number} elapsedTime
+     */
+    drawMovingShoal(ctx, shoal, elapsedTime) {
+      const cx = shoal.x + shoal.w * 0.5;
+      const cy = shoal.y + shoal.h * 0.5;
+
+      ctx.save();
+      // Soft translucent boundary silhouette for clear visual readability
+      ctx.fillStyle = 'rgba(116, 212, 232, 0.08)';
+      ctx.strokeStyle = 'rgba(143, 224, 240, 0.35)';
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, shoal.w * 0.5, shoal.h * 0.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Individual schooling fish inside the shoal
+      const offsets = [
+        [-0.26, -0.18],
+        [0.05, -0.24],
+        [0.24, -0.05],
+        [-0.14, 0.14],
+        [0.16, 0.2],
+        [-0.02, 0.01]
+      ];
+      for (let i = 0; i < offsets.length; i += 1) {
+        const [ox, oy] = offsets[i];
+        const bob = Math.sin(elapsedTime * 3.5 + shoal.phase + i) * 3;
+        const fx = cx + ox * shoal.w;
+        const fy = cy + oy * shoal.h + bob;
+
+        ctx.save();
+        ctx.translate(fx, fy);
+        ctx.scale(shoal.dir, 1);
+        ctx.fillStyle = 'rgba(162, 232, 248, 0.78)';
+        ctx.strokeStyle = 'rgba(12, 48, 68, 0.75)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 7, 3.2, 0, 0, Math.PI * 2);
+        ctx.moveTo(-6, 0);
+        ctx.lineTo(-11, -3.5);
+        ctx.lineTo(-11, 3.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+  };
+
+  GS.Sprites = Sprites;
+})(window);

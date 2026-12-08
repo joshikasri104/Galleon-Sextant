@@ -152,6 +152,47 @@
     }
   }
 
+  /**
+   * Animated patrol shoal moving horizontally between defined chamber bounds.
+   */
+  class MovingShoal {
+    constructor(spec) {
+      this.x = spec.x;
+      this.y = spec.y;
+      this.w = spec.w;
+      this.h = spec.h;
+      this.speed = Math.abs(spec.speed);
+      this.dir = spec.speed >= 0 ? 1 : -1;
+      this.minX = spec.minX;
+      this.maxX = spec.maxX;
+      this.phase = Math.random() * Math.PI * 2;
+    }
+
+    /**
+     * Advances horizontal patrol movement and reverses cleanly at bounds.
+     * @param {number} dt
+     */
+    update(dt) {
+      this.x += this.speed * this.dir * dt;
+      if (this.x <= this.minX) {
+        this.x = this.minX;
+        this.dir = 1;
+      } else if (this.x + this.w >= this.maxX) {
+        this.x = this.maxX - this.w;
+        this.dir = -1;
+      }
+    }
+
+    /**
+     * Returns explicit axis-aligned bounds for rendering and collision checks.
+     * @returns {{ x: number, y: number, w: number, h: number }}
+     */
+    getBounds() {
+      return { x: this.x, y: this.y, w: this.w, h: this.h };
+    }
+  }
+
   GS.Galleon = Galleon;
   GS.CelestialWaypoint = CelestialWaypoint;
+  GS.MovingShoal = MovingShoal;
 })(window);

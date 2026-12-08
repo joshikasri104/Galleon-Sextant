@@ -89,8 +89,9 @@
       this._drawNauticalProps(scene.elapsedTime);
       this._drawPlayAreaFrame();
       this._drawSafeSeaLane(scene.startPos, scene.waypoint);
+      this._drawEnvironmentSprites(scene.environment, scene.movingShoals, scene.elapsedTime);
       this._drawUnderwaterParticles(scene.windAngle);
-      this._drawWaypoint(scene.waypoint, scene.galleon);
+      this._drawWaypoint(scene.waypoint, scene.galleon, scene.elapsedTime);
       this._drawWake(scene.galleon.wake);
       this._drawGalleon(scene.galleon);
       this._drawCompassRose(
@@ -335,28 +336,8 @@
       const { ctx } = this;
       const { WORLD_WIDTH: w, WORLD_HEIGHT: h, COLORS } = this.cfg;
 
-      // Bottom oak deck floorboards
-      const floorGrad = ctx.createLinearGradient(0, 620, 0, h);
-      floorGrad.addColorStop(0, COLORS.WOOD_PLANK);
-      floorGrad.addColorStop(1, COLORS.WOOD_DARK);
-      ctx.fillStyle = floorGrad;
-      ctx.fillRect(0, 620, w, h - 620);
-
-      // Deck plank perspective lines
-      ctx.strokeStyle = COLORS.WOOD_DARK;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      for (let y = 640; y < h; y += 22) {
-        ctx.moveTo(0, y);
-        ctx.lineTo(w, y);
-      }
-      for (let i = -4; i <= 12; i += 1) {
-        const topX = 120 + i * 95;
-        const bottomX = 60 + i * 112;
-        ctx.moveTo(topX, 620);
-        ctx.lineTo(bottomX, h);
-      }
-      ctx.stroke();
+      // Bottom oak deck floorboards via reusable sprite helper
+      GS.Sprites.drawWoodenDeck(ctx, { x: 0, y: 620, w, h: h - 620 }, COLORS);
 
       // Overhead timber deck beams with breached central skylight
       ctx.fillStyle = COLORS.WOOD_MID;
@@ -526,6 +507,28 @@
       ctx.restore();
     }
 
+    _drawEnvironmentSprites(environment, movingShoals, elapsedTime) {
+      const { ctx } = this;
+      const { COLORS } = this.cfg;
+      const env = environment || {};
+
+      for (const rig of env.rigging || []) {
+        GS.Sprites.drawNauticalRigging(ctx, rig, elapsedTime, COLORS);
+      }
+      for (const structure of env.brokenStructures || []) {
+        GS.Sprites.drawBrokenStructure(ctx, structure, COLORS);
+      }
+      for (const obj of env.cannonBallasts || []) {
+        GS.Sprites.drawCannonBallast(ctx, obj, COLORS);
+      }
+      for (const mirror of env.horizonMirrors || []) {
+        GS.Sprites.drawHorizonMirror(ctx, mirror, elapsedTime, COLORS);
+      }
+      for (const shoal of movingShoals || []) {
+        GS.Sprites.drawMovingShoal(ctx, shoal, elapsedTime);
+      }
+    }
+
     _drawSafeSeaLane(startPos, waypoint) {
       if (!startPos || !waypoint) return;
       const { ctx } = this;
@@ -548,6 +551,28 @@
       ctx.lineTo(waypoint.x, waypoint.y);
       ctx.stroke();
       ctx.restore();
+    }
+
+    _drawEnvironmentSprites(environment, movingShoals, elapsedTime) {
+      const { ctx } = this;
+      const { COLORS } = this.cfg;
+      const env = environment || {};
+
+      for (const rig of env.rigging || []) {
+        GS.Sprites.drawNauticalRigging(ctx, rig, elapsedTime, COLORS);
+      }
+      for (const structure of env.brokenStructures || []) {
+        GS.Sprites.drawBrokenStructure(ctx, structure, COLORS);
+      }
+      for (const obj of env.cannonBallasts || []) {
+        GS.Sprites.drawCannonBallast(ctx, obj, COLORS);
+      }
+      for (const mirror of env.horizonMirrors || []) {
+        GS.Sprites.drawHorizonMirror(ctx, mirror, elapsedTime, COLORS);
+      }
+      for (const shoal of movingShoals || []) {
+        GS.Sprites.drawMovingShoal(ctx, shoal, elapsedTime);
+      }
     }
 
     _drawPlayAreaFrame() {
@@ -577,6 +602,28 @@
       ctx.restore();
     }
 
+    _drawEnvironmentSprites(environment, movingShoals, elapsedTime) {
+      const { ctx } = this;
+      const { COLORS } = this.cfg;
+      const env = environment || {};
+
+      for (const rig of env.rigging || []) {
+        GS.Sprites.drawNauticalRigging(ctx, rig, elapsedTime, COLORS);
+      }
+      for (const structure of env.brokenStructures || []) {
+        GS.Sprites.drawBrokenStructure(ctx, structure, COLORS);
+      }
+      for (const obj of env.cannonBallasts || []) {
+        GS.Sprites.drawCannonBallast(ctx, obj, COLORS);
+      }
+      for (const mirror of env.horizonMirrors || []) {
+        GS.Sprites.drawHorizonMirror(ctx, mirror, elapsedTime, COLORS);
+      }
+      for (const shoal of movingShoals || []) {
+        GS.Sprites.drawMovingShoal(ctx, shoal, elapsedTime);
+      }
+    }
+
     _drawSafeSeaLane(startPos, waypoint) {
       if (!startPos || !waypoint) return;
       const { ctx } = this;
@@ -599,6 +646,28 @@
       ctx.lineTo(waypoint.x, waypoint.y);
       ctx.stroke();
       ctx.restore();
+    }
+
+    _drawEnvironmentSprites(environment, movingShoals, elapsedTime) {
+      const { ctx } = this;
+      const { COLORS } = this.cfg;
+      const env = environment || {};
+
+      for (const rig of env.rigging || []) {
+        GS.Sprites.drawNauticalRigging(ctx, rig, elapsedTime, COLORS);
+      }
+      for (const structure of env.brokenStructures || []) {
+        GS.Sprites.drawBrokenStructure(ctx, structure, COLORS);
+      }
+      for (const obj of env.cannonBallasts || []) {
+        GS.Sprites.drawCannonBallast(ctx, obj, COLORS);
+      }
+      for (const mirror of env.horizonMirrors || []) {
+        GS.Sprites.drawHorizonMirror(ctx, mirror, elapsedTime, COLORS);
+      }
+      for (const shoal of movingShoals || []) {
+        GS.Sprites.drawMovingShoal(ctx, shoal, elapsedTime);
+      }
     }
 
     _drawUnderwaterParticles(currentAngle) {
@@ -636,10 +705,9 @@
       }
     }
 
-    _drawWaypoint(waypoint, galleon) {
+    _drawWaypoint(waypoint, galleon, elapsedTime = 0) {
       if (!waypoint) return;
       const { ctx } = this;
-      const pulse = 1 + Math.sin(waypoint.pulsePhase) * 0.15;
 
       ctx.save();
       ctx.setLineDash([6, 8]);
@@ -651,23 +719,7 @@
       ctx.stroke();
       ctx.restore();
 
-      ctx.save();
-      ctx.translate(waypoint.x, waypoint.y);
-      ctx.strokeStyle = this.cfg.COLORS.BEACON_GOLD;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.arc(0, 0, 16 * pulse, 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.fillStyle = this.cfg.COLORS.BEACON_GOLD;
-      ctx.beginPath();
-      ctx.arc(0, 0, 4, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.font = '600 11px "Segoe UI", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(waypoint.label, 0, -24);
-      ctx.restore();
+      GS.Sprites.drawSextantMechanism(ctx, waypoint, elapsedTime, this.cfg.COLORS);
     }
 
     _drawWake(wakePoints) {

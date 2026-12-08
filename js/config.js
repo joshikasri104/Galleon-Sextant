@@ -41,6 +41,28 @@
         currentKnots: 12,
         startPos: Object.freeze({ x: 240, y: 500 }),
         waypoint: Object.freeze({ x: 940, y: 210, label: 'Polaris Sighting' }),
+        environment: Object.freeze({
+          brokenStructures: Object.freeze([
+            { x: 430, y: 535, w: 96, h: 85, variant: 'rib' },
+            { x: 760, y: 96, w: 120, h: 52, variant: 'beam' }
+          ]),
+          rigging: Object.freeze([
+            { x: 145, y: 86, height: 155, width: 32, kind: 'ratline' },
+            { x: 1065, y: 86, height: 130, width: 0, kind: 'tackle' }
+          ]),
+          horizonMirrors: Object.freeze([
+            { x: 520, y: 245, w: 46, h: 36, angleRad: -0.45 },
+            { x: 765, y: 365, w: 46, h: 36, angleRad: 0.42 }
+          ]),
+          cannonBallasts: Object.freeze([
+            { x: 350, y: 572, w: 68, h: 48, variant: 'cannon' },
+            { x: 860, y: 580, w: 54, h: 40, variant: 'balls' },
+            { x: 950, y: 578, w: 62, h: 42, variant: 'ballast' }
+          ]),
+          movingShoals: Object.freeze([
+            { x: 460, y: 330, w: 108, h: 52, speed: 68, minX: 360, maxX: 740 }
+          ])
+        }),
         unlockedByDefault: true
       }),
       Object.freeze({
@@ -54,6 +76,29 @@
         currentKnots: 16,
         startPos: Object.freeze({ x: 960, y: 500 }),
         waypoint: Object.freeze({ x: 260, y: 195, label: 'Vega Alignment' }),
+        environment: Object.freeze({
+          brokenStructures: Object.freeze([
+            { x: 560, y: 520, w: 110, h: 100, variant: 'rib' },
+            { x: 360, y: 96, w: 135, h: 58, variant: 'beam' }
+          ]),
+          rigging: Object.freeze([
+            { x: 840, y: 86, height: 170, width: 34, kind: 'ratline' },
+            { x: 195, y: 86, height: 145, width: 0, kind: 'tackle' }
+          ]),
+          horizonMirrors: Object.freeze([
+            { x: 700, y: 265, w: 46, h: 36, angleRad: 0.48 },
+            { x: 420, y: 375, w: 46, h: 36, angleRad: -0.38 }
+          ]),
+          cannonBallasts: Object.freeze([
+            { x: 420, y: 572, w: 68, h: 48, variant: 'cannon' },
+            { x: 755, y: 580, w: 54, h: 40, variant: 'balls' },
+            { x: 830, y: 576, w: 66, h: 44, variant: 'ballast' }
+          ]),
+          movingShoals: Object.freeze([
+            { x: 380, y: 270, w: 112, h: 54, speed: 84, minX: 300, maxX: 820 },
+            { x: 640, y: 420, w: 96, h: 46, speed: -72, minX: 430, maxX: 880 }
+          ])
+        }),
         unlockedByDefault: true
       }),
       Object.freeze({
@@ -67,6 +112,28 @@
         currentKnots: 20,
         startPos: Object.freeze({ x: 220, y: 220 }),
         waypoint: Object.freeze({ x: 980, y: 500, label: 'Sirius Bearing' }),
+        environment: Object.freeze({
+          brokenStructures: Object.freeze([
+            { x: 520, y: 515, w: 118, h: 105, variant: 'rib' },
+            { x: 630, y: 96, w: 140, h: 64, variant: 'beam' }
+          ]),
+          rigging: Object.freeze([
+            { x: 320, y: 86, height: 160, width: 32, kind: 'ratline' },
+            { x: 960, y: 86, height: 150, width: 0, kind: 'tackle' }
+          ]),
+          horizonMirrors: Object.freeze([
+            { x: 455, y: 315, w: 46, h: 36, angleRad: -0.52 },
+            { x: 760, y: 255, w: 46, h: 36, angleRad: 0.36 }
+          ]),
+          cannonBallasts: Object.freeze([
+            { x: 350, y: 572, w: 68, h: 48, variant: 'cannon' },
+            { x: 690, y: 580, w: 54, h: 40, variant: 'balls' },
+            { x: 780, y: 576, w: 64, h: 44, variant: 'ballast' }
+          ]),
+          movingShoals: Object.freeze([
+            { x: 450, y: 390, w: 114, h: 52, speed: 94, minX: 290, maxX: 860 }
+          ])
+        }),
         unlockedByDefault: false
       }),
       Object.freeze({
@@ -80,6 +147,28 @@
         currentKnots: 24,
         startPos: Object.freeze({ x: 640, y: 520 }),
         waypoint: Object.freeze({ x: 640, y: 155, label: 'Zenith Lock' }),
+        environment: Object.freeze({
+          brokenStructures: Object.freeze([
+            { x: 390, y: 520, w: 105, h: 100, variant: 'rib' },
+            { x: 790, y: 520, w: 105, h: 100, variant: 'rib' }
+          ]),
+          rigging: Object.freeze([
+            { x: 240, y: 86, height: 175, width: 34, kind: 'ratline' },
+            { x: 1000, y: 86, height: 175, width: 34, kind: 'ratline' }
+          ]),
+          horizonMirrors: Object.freeze([
+            { x: 480, y: 325, w: 46, h: 36, angleRad: -0.45 },
+            { x: 754, y: 325, w: 46, h: 36, angleRad: 0.45 }
+          ]),
+          cannonBallasts: Object.freeze([
+            { x: 515, y: 576, w: 66, h: 44, variant: 'ballast' },
+            { x: 700, y: 576, w: 66, h: 44, variant: 'ballast' }
+          ]),
+          movingShoals: Object.freeze([
+            { x: 460, y: 245, w: 116, h: 54, speed: 104, minX: 300, maxX: 880 },
+            { x: 690, y: 400, w: 112, h: 52, speed: -96, minX: 300, maxX: 880 }
+          ])
+        }),
         unlockedByDefault: false
       })
     ]),

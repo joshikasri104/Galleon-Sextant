@@ -32,6 +32,7 @@
         this.cfg.LEVELS[0].waypoint.y,
         this.cfg.LEVELS[0].waypoint.label
       );
+      this.movingShoals = [];
       this.renderer = new GS.Renderer(elements.canvas, this.cfg);
 
       this._applyLevelSetup(this.getCurrentLevel());
@@ -268,6 +269,8 @@
         level.waypoint.y,
         level.waypoint.label
       );
+      const shoalSpecs = (level.environment && level.environment.movingShoals) || [];
+      this.movingShoals = shoalSpecs.map((spec) => new GS.MovingShoal(spec));
       this.actionCount = 0;
       this.remainingTimeSec = level.timeLimitSec;
       const idx = this.cfg.GRAVITY_DIRECTIONS.findIndex((g) => g.id === level.initialGravity);
@@ -393,6 +396,9 @@
       }
 
       this.remainingTimeSec = Math.max(0, this.remainingTimeSec - dt);
+      for (const shoal of this.movingShoals) {
+        shoal.update(dt);
+      }
       const controls = {
         steer: this.input.getSteerAxis(),
         sail: this.input.getSailAxis()
@@ -407,6 +413,8 @@
         galleon: this.galleon,
         waypoint: this.waypoint,
         startPos: level.startPos,
+        environment: level.environment,
+        movingShoals: this.movingShoals,
         elapsedTime: this.elapsedTime,
         windAngle: level.currentAngleRad,
         gravityAngle: this.getGravityState().angleRad
